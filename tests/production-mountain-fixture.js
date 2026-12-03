@@ -75,15 +75,20 @@ export function createProductionMountainRayIndex(link, { names = null } = {}) {
   const ray = new T.Ray(), localRay = new T.Ray(), hit = new T.Vector3();
   return {
     parts: parts.length,
-    cast(origin, direction, maximum) {
+    cast(origin, direction, maximum, out = null) {
       let nearest = Infinity;
+      const local = out && {};
       ray.set(origin, direction);
       for (const part of parts) {
         if (!part.box.containsPoint(origin) && (!ray.intersectBox(part.box, hit) || hit.distanceTo(origin) > Math.min(maximum, nearest))) continue;
         localRay.copy(ray).applyMatrix4(part.inverse);
         const scale = hit.copy(origin).add(direction).applyMatrix4(part.inverse).distanceTo(localRay.origin);
-        const distance = part.index.cast(localRay.origin, localRay.direction, Math.min(maximum, nearest) * scale, part.clippingPlanes, .0005 * scale);
-        if (Number.isFinite(distance)) nearest = Math.min(nearest, localRay.at(distance, hit).applyMatrix4(part.matrix).distanceTo(origin));
+        const distance = part.index.cast(localRay.origin, localRay.direction, Math.min(maximum, nearest) * scale, part.clippingPlanes, .0005 * scale, local);
+        if (!Number.isFinite(distance)) continue;
+        const world = localRay.at(distance, hit).applyMatrix4(part.matrix).distanceTo(origin);
+        if (world >= nearest) continue;
+        nearest = world;
+        if (out) out.face = { vertices: local.face.vertices.map(v => v.clone().applyMatrix4(part.matrix)) };
       }
       return nearest;
     },

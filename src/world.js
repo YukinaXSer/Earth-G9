@@ -8,6 +8,7 @@ import { colliderContains, createColliderIndex } from './captured-collisions.js'
 import { DEFAULT_FOV, setFov, scaleView, bindLookControls } from './view-controls.js';
 import { ENTRANCE_YAW } from './wayfinding.js';
 import { SPECIES, PLANT_SITES, VIEWPOINTS, START, BOUNDS, distanceToTrail, isWalkableGround, groundHeight, riverX, RIVER_LEVEL } from './data.js';
+const CAVE_FILL = 3;
 
 function seededRandom(seed = 2718) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -407,7 +408,8 @@ export class Rainforest {
     this.sun.color.set('#fff0ce').lerp(new THREE.Color(m.sun.color), blend);
     this.hemisphere.color.set('#b8cda4').lerp(new THREE.Color(m.hemisphere.sky), blend);
     this.hemisphere.groundColor.set('#65503b').lerp(new THREE.Color(m.hemisphere.ground), blend);
-    this.hemisphere.intensity = mix(this.lowDetail ? 1.35 : .85, this.lowDetail ? m.hemisphere.low : m.hemisphere.high, blend) * light;
+    // The high tier has no ambient fill, so its sky light is topped up with the cave's depth and the dimming stays gradual.
+    this.hemisphere.intensity = mix(this.lowDetail ? 1.35 : .85, this.lowDetail ? m.hemisphere.low : m.hemisphere.high, blend) * light + (this.lowDetail ? 0 : CAVE_FILL * (1 - light));
     if (this.ambient) { this.ambient.color.set('#dbe2d3').lerp(new THREE.Color(m.ambient.color), blend); this.ambient.intensity = mix(1.1, m.ambient.low, blend) * light; }
     this.scene.backgroundIntensity = mix(this.rainy ? .45 : 1, this.rainy ? m.background.rainyIntensity : m.background.sunnyIntensity, blend) * light;
     this.scene.backgroundRotation.y = mix(this.rainy ? 1.7 : -2.083, this.rainy ? m.background.rainyRotation : m.background.sunnyRotation, blend);

@@ -50,7 +50,7 @@ export class CaveRayIndex {
     };
     this.root = build([...triangles]);
   }
-  cast(origin, direction, maximum, clippingPlanes = [], minimum = .0005) {
+  cast(origin, direction, maximum, clippingPlanes = [], minimum = .0005, out = null) {
     const ray = new Ray(origin, direction), hit = new Vector3();
     let nearest = maximum, found = false;
     const visit = node => {
@@ -58,7 +58,7 @@ export class CaveRayIndex {
       if (node.faces) {
         for (const face of node.faces) if (ray.intersectTriangle(...face.vertices, false, hit) && !clippingPlanes.some(plane => plane.distanceToPoint(hit) < 0)) {
           const distance = hit.distanceTo(origin);
-          if (distance > minimum && distance <= nearest) { nearest = distance; found = true; }
+          if (distance > minimum && distance <= nearest) { nearest = distance; found = true; if (out) out.face = face; }
         }
       } else { visit(node.left); visit(node.right); }
     };

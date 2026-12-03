@@ -13,6 +13,7 @@ uniform float caveRepeat;
 uniform float caveNormalStrength;
 uniform float caveRouteLength;
 uniform float caveViewerBrightness;
+uniform float caveViewerDepth;
 uniform float caveGroundEnabled;
 uniform float caveGroundMetres;
 uniform float caveGroundReflectance;
@@ -91,6 +92,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
   material.defaultAttributeValues = { ...material.defaultAttributeValues, caveWallOnly: [0], caveGranite: [0], caveShade: [1] };
   const viewerBrightness = { value: 1 };
   material.userData.viewerBrightness = viewerBrightness;
+  const viewerDepth = material.userData.viewerDepth = { value: 0 };
   const mountainFloor = material.userData.mountainFloor = {
     caveGroundEnabled: { value: 0 }, caveGroundMetres: { value: 1 }, caveGroundReflectance: { value: .35 },
     caveGroundWorldToLocal: { value: new Matrix4() }, caveMountainGround: { value: sets[3].color }
@@ -101,6 +103,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
     shader.uniforms.caveNormalStrength = { value: normalStrength };
     shader.uniforms.caveRouteLength = { value: routeLength };
     shader.uniforms.caveViewerBrightness = viewerBrightness;
+    shader.uniforms.caveViewerDepth = viewerDepth;
     sets.forEach((set, i) => {
       for (const [name, key] of [['Color', 'color'], ['Normal', 'normal'], ['Rough', 'roughness']]) {
         shader.uniforms['cave' + name + i] = { value: set[key] };
@@ -163,7 +166,8 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         }
         if (caveMix.w > 0.0001) roughnessFactor += caveSample(caveRough3, caveP, caveN).r * caveMix.w;
         roughnessFactor *= roughness;
-        roughnessFactor = clamp(roughnessFactor, 0.35, 1.0);
+        // Loose gravel stays matte so the floor doesn't mirror the sky at grazing angles.
+        roughnessFactor = clamp(roughnessFactor, mix(0.35, 0.8, caveMix.w), 1.0);
       `)
       .replace('#include <normal_fragment_maps>', /* glsl */`
         vec3 caveWorldNormal = vec3(0.0);
@@ -182,7 +186,13 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         float caveDepth = min(vCaveRoute, 1.0 - vCaveRoute) * caveRouteLength;
         float caveOcclusion = caveDepth < 4.0 ? 1.0 - 0.5 * max(0.0, caveDepth) / 4.0 : 0.5 - 0.17 * clamp((caveDepth - 4.0) / 6.0, 0.0, 1.0);
         caveOcclusion = mix(caveOcclusion, 1.0, vCaveWallOnly);
-        outgoingLight *= min(1.0, caveOcclusion / max(0.25, caveViewerBrightness)) * vCaveShade;
+        // From outside, the shell's outer face is sunlit rock, not the shaded interior.
+        float caveExterior = gl_FrontFacing ? 0.0 : (1.0 - step(0.5, caveViewerDepth)) * (1.0 - vCaveWallOnly);
+        float caveInteriorLight = min(1.0, caveOcclusion / max(0.25, caveViewerBrightness)) * vCaveShade;
+        // Daylight reaches only a few metres past the viewer until their eyes adapt deeper in.
+        float caveReach = exp(-max(0.0, caveDepth - caveViewerDepth - 6.0) / 5.0);
+        caveInteriorLight *= mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
+        outgoingLight *= mix(caveInteriorLight, 1.0, caveExterior);
         #include <opaque_fragment>
       `);
   };

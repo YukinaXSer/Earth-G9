@@ -366,7 +366,10 @@ export class CaveLink {
     this.mountain.group.visible = this.ready;
     this.forestHidden = false;
     for (const group of this.dressing?.children ?? []) if (group.userData.caveEnd === 1) group.visible = this.ready;
-    if (this.assets?.material) this.assets.material.userData.viewerBrightness.value = this.lighting.brightness;
+    if (this.assets?.material) {
+      this.assets.material.userData.viewerBrightness.value = this.lighting.brightness;
+      this.assets.material.userData.viewerDepth.value = near.region === 'cave' ? Math.min(near.along, this.length - near.along) : 0;
+    }
     if (this.host.ground) this.host.ground.visible = true;
     if (this.host.water) this.host.water.visible = true;
     if (this.forestDressing) this.forestDressing.visible = true;

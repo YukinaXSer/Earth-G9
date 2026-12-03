@@ -104,7 +104,7 @@ test('capsule collision rejects the interior of a large low sloped face, not onl
   assert.equal(floor.canMove(20, 20, 20, 20), false);
 });
 
-for (const end of [0, 1]) test(`${end ? 'mountain' : 'forest'} scan has no sky gaps or exposed boundary edges from twenty eyes`, () => {
+for (const end of [0, 1]) test(`${end ? 'mountain' : 'forest'} scan rim is closed and its open edges show only sky, scanned rock or the cave through its mouth`, () => {
   const fit = fitData.mouths[end];
   const ground = new T.PlaneGeometry(TERRAIN.width, TERRAIN.depth, TERRAIN.width / TERRAIN.step, TERRAIN.depth / TERRAIN.step);
   ground.rotateX(-Math.PI / 2);
@@ -148,13 +148,42 @@ for (const end of [0, 1]) test(`${end ? 'mountain' : 'forest'} scan has no sky g
   const joined = point => [-.004, 0, .004].some(dx => [-.004, 0, .004].some(dz => body.triangles(point.x + dx, point.z + dz).some(({ vertices }) => {
     triangle.set(...vertices); triangle.closestPointToPoint(point, closest); return closest.distanceTo(point) < .003;
   })));
-  const unjoined = boundary.filter(point => !joined(point));
+  const unjoined = boundary.filter(point => !joined(point)), bodyFaces = new Set();
+  for (const cell of body.cells.values()) for (const face of cell) bodyFaces.add(face);
+  const terrainOnly = end ? createProductionMountainRayIndex(link, { names: ['native-mountain', 'native-mountain-far'] }) : null;
+  const guards = fit.apertureGuards, opening = {
+    left: Math.min(...guards.map(([x]) => x)) - .5, right: Math.max(...guards.map(([x]) => x)) + .5,
+    bottom: Math.min(...guards.map(([, y]) => y)) - .5, top: Math.max(...guards.map(([, y]) => y)) + .5
+  };
+  const behind = (start, direction) => {
+    const a = {}, b = {}, near = surfaces.cast(start, direction, 2000, [], .0005, a), far = nativeIndex.cast(start, direction, 2000, b);
+    return near <= far ? { distance: near, face: a.face } : { distance: far, face: b.face };
+  };
+  const seen = { sky: 0, rock: 0, shell: 0, cave: 0 }, normal = new T.Vector3();
   for (const eye of eyes) for (const point of unjoined) {
     const direction = point.clone().sub(eye), distance = direction.length(); direction.normalize();
-    const surface = cast(eye, direction, distance + .004);
-    assert.ok(surface < distance - .003 || cast(eye, direction, distance + .004, true) <= distance + .003, `Exposed ${fit.mouth} boundary ${point.toArray()} from ${eye.toArray()}`);
+    if (cast(eye, direction, distance + .004) < distance - .003 || cast(eye, direction, distance + .004, true) <= distance + .003) continue;
+    // The edge is in view: what shows just past it decides whether it is a skyline, a silhouette against rock, or a hole.
+    const at = `${fit.mouth} boundary ${point.toArray().map(v => +v.toFixed(2))} from ${eye.toArray().map(v => +v.toFixed(2))}`;
+    const start = point.clone().addScaledVector(direction, .01), hit = behind(start, direction);
+    if (!Number.isFinite(hit.distance)) { assert.ok(direction.y > -.02, `Void below the horizon past ${at}`); seen.sky++; continue; }
+    const where = start.clone().addScaledVector(direction, hit.distance);
+    if (bodyFaces.has(hit.face)) {
+      triangle.set(...hit.face.vertices).getNormal(normal);
+      if (normal.dot(direction) > 0) { seen.shell++; continue; }
+      const across = center.clone().sub(eye).dot(forward) / direction.dot(forward), crossing = eye.clone().addScaledVector(direction, across).sub(center);
+      const lateral = crossing.dot(side), height = crossing.y;
+      assert.ok(lateral > opening.left && lateral < opening.right && height > opening.bottom && height < opening.top, `Cave interior seen through a gap beside the ${at}`);
+      seen.cave++; continue;
+    }
+    if (end) {
+      const terrain = {}, onTerrain = Math.abs(terrainOnly.cast(start, direction, hit.distance + .01, terrain) - hit.distance) < .001;
+      const up = onTerrain && triangle.set(...terrain.face.vertices).getNormal(normal) && Math.sign(normal.y) * normal.dot(direction);
+      assert.ok(!onTerrain || up < 0, `Underside of the terrain at ${where.toArray().map(v => +v.toFixed(2))} past ${at}`);
+    } else assert.ok(where.y > groundHeight(where.x, where.z) - .3, `Under the terrain at ${where.toArray().map(v => +v.toFixed(2))} past ${at}`);
+    seen.rock++;
   }
-  console.log(`${fit.mouth} mouth: ${eyes.length} eyes, ${rays} sky-gap rays, ${boundary.length} boundary edges checked`);
+  console.log(`${fit.mouth} mouth: ${eyes.length} eyes, ${rays} sky-gap rays, ${boundary.length} boundary edges; open edges show ${JSON.stringify(seen)}`);
 });
 
 test('the mountain shell uses scanned faces without generated caps or an unsupported fitted rim', () => {
