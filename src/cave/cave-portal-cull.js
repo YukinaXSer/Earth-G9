@@ -1,0 +1,68 @@
+import * as T from 'three';
+
+const corner = new T.Vector3(), center = new T.Vector3(), view = new T.Vector3();
+const sphere = new T.Sphere();
+
+function mouthRect(mouth, camera, transform, pad) {
+  const [[ax, ay, az], [bx, by, bz]] = mouth.bounds, rect = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const x of [ax, bx]) for (const y of [ay, by]) for (const z of [az, bz]) {
+    corner.set(x, y, z).applyMatrix4(transform);
+    view.copy(corner).applyMatrix4(camera.matrixWorldInverse);
+    if (view.z > -camera.near) return null;
+    corner.project(camera);
+    rect[0] = Math.min(rect[0], corner.x); rect[1] = Math.min(rect[1], corner.y);
+    rect[2] = Math.max(rect[2], corner.x); rect[3] = Math.max(rect[3], corner.y);
+  }
+  if (rect[2] < -1 - pad || rect[0] > 1 + pad || rect[3] < -1 - pad || rect[1] > 1 + pad) return false;
+  return [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
+}
+
+function worldSphere(mesh) {
+  if (mesh.isInstancedMesh || mesh.isBatchedMesh) {
+    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+    sphere.copy(mesh.boundingSphere);
+  } else {
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    sphere.copy(mesh.geometry.boundingSphere);
+  }
+  return sphere.applyMatrix4(mesh.matrixWorld);
+}
+
+function seenThrough(rect, camera) {
+  view.copy(sphere.center).applyMatrix4(camera.matrixWorldInverse);
+  const depth = -view.z - sphere.radius;
+  if (depth <= camera.near) return true;
+  const p = camera.projectionMatrix.elements;
+  const x = p[0] * view.x / -view.z, y = p[5] * view.y / -view.z;
+  const rx = p[0] * sphere.radius / depth, ry = p[5] * sphere.radius / depth;
+  return x + rx >= rect[0] && x - rx <= rect[2] && y + ry >= rect[1] && y - ry <= rect[3];
+}
+
+export function createPortalCull({ scene, interior, mouths, transform, pad = .12, inset = .5 }) {
+  let hidden = [];
+  const outward = mouths.map(m => new T.Vector3(...m.outward)), floor = mouths.map(m => new T.Vector3(...m.floorCenter));
+  const beyond = (point, i) => point.clone().sub(floor[i]).dot(outward[i]);
+  return {
+    get hidden() { return hidden.length; },
+    restore() { for (const mesh of hidden) mesh.visible = true; hidden = []; },
+    update(camera) {
+      this.restore();
+      camera.updateMatrixWorld();
+      if (mouths.some((_, i) => beyond(camera.position, i) > -inset)) return 0;
+      const rects = mouths.map(m => mouthRect(m, camera, transform, pad));
+      scene.traverseVisible(mesh => {
+        if (!(mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh) || !mesh.geometry) return;
+        for (let a = mesh; a; a = a.parent) if (a === interior) return;
+        const s = worldSphere(mesh);
+        center.copy(s.center);
+        const side = floor.findIndex((f, i) => center.clone().sub(f).dot(outward[i]) > s.radius);
+        if (side < 0) return;
+        const rect = rects[side];
+        if (rect === null || (rect && seenThrough(rect, camera))) return;
+        hidden.push(mesh);
+      });
+      for (const mesh of hidden) mesh.visible = false;
+      return hidden.length;
+    },
+  };
+}

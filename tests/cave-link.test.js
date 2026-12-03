@@ -391,7 +391,7 @@ test('both world roots remain attached and visible in the frustum at every route
     host.lowDetail = lowDetail; host.position.copy(p);
     const near = nearestRoute(p.x, p.z, link.route), eye = p.clone().setY((link.groundHeight(p.x, p.z) ?? near.height) + 1.85);
     camera.position.copy(eye); camera.lookAt(eye.clone().add(new T.Vector3(...near.tangent).multiplyScalar(direction)));
-    camera.updateMatrixWorld(); link.update(1 / 60);
+    camera.updateMatrixWorld(); link.update(1 / 60); host.scene.onAfterRender();
     const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const group of groups) {
       assert.equal(group.parent, host.scene);

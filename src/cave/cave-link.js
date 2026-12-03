@@ -7,6 +7,7 @@ import { BOUNDS, groundHeight, isWalkableGround } from '../data.js';
 import { createColliderIndex } from '../captured-collisions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPacer } from './cave-yield.js';
+import { createPortalCull } from './cave-portal-cull.js';
 import { terrainCutWriter } from './cave-terrain.js';
 import { clipMountainAperture, clipMountainApertureAsync, limitMountainToExit } from './cave-aperture.js';
 import { holdMountainBackdrop } from './cave-mountain-backdrop.js';
@@ -364,6 +365,16 @@ export class CaveLink {
     if (this.host.rain) this.host.rain.visible = this.host.rainy;
     this.host.camera.far = 220; this.host.camera.updateProjectionMatrix();
     for (const light of this.spills ?? []) light.intensity = this.host.rainy ? 22 : 35;
+    if (this.caveAttached && this.assets?.root) this.cullThroughMouths();
+  }
+
+  cullThroughMouths() {
+    if (!this.portalCull) {
+      const scene = this.host.scene, after = scene.onAfterRender;
+      this.portalCull = createPortalCull({ scene, interior: this.assets.root, mouths: this.mouths, transform: this.transform });
+      scene.onAfterRender = (...args) => { this.portalCull.restore(); after.apply(scene, args); };
+    }
+    this.portalCull.update(this.host.camera);
   }
 }
 
