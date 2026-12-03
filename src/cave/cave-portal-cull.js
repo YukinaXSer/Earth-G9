@@ -43,7 +43,21 @@ function seenThrough(rect, camera) {
 
 const segment = new T.Line3(), closest = new T.Vector3();
 
-export function createPortalCull({ scene, interior, mouths, transform, route, corridor = 10, pad = .12, inset = .5 }) {
+function mouthSamples(mouth, transform) {
+  const [[ax, ay, az], [bx, by, bz]] = mouth.bounds, points = [];
+  for (let i = 0; i <= 5; i++) for (let j = 0; j <= 4; j++) for (let k = 0; k <= 3; k++)
+    points.push(new T.Vector3(ax + (bx - ax) * i / 5, ay + (by - ay) * (.05 + .9 * j / 4), az + (bz - az) * k / 3).applyMatrix4(transform));
+  return points;
+}
+
+export function createPortalCull({ scene, interior, mouths, transform, route, occluder = null, corridor = 10, pad = .12, inset = .5 }) {
+  const samples = mouths.map(m => mouthSamples(m, transform)), ray = new T.Vector3();
+  let sightFrom = null, sight = mouths.map(() => true);
+  const mouthInSight = (i, eye) => samples[i].some(point => {
+    const distance = ray.subVectors(point, eye).length();
+    if (distance < .01) return true;
+    return !(occluder.cast(eye, ray.multiplyScalar(1 / distance), distance) < distance - .05);
+  });
   let hidden = [];
   const outward = mouths.map(m => new T.Vector3(...m.outward)), floor = mouths.map(m => new T.Vector3(...m.floorCenter));
   const beyond = (point, i) => point.clone().sub(floor[i]).dot(outward[i]);
@@ -69,7 +83,10 @@ export function createPortalCull({ scene, interior, mouths, transform, route, co
       this.restore();
       camera.updateMatrixWorld();
       if (mouths.some((_, i) => beyond(camera.position, i) > -inset)) return 0;
-      const rects = mouths.map(m => mouthRect(m, camera, transform, pad));
+      if (occluder && (!sightFrom || sightFrom.distanceToSquared(camera.position) > .0625)) {
+        sightFrom = camera.position.clone(); sight = mouths.map((_, i) => mouthInSight(i, camera.position));
+      }
+      const rects = mouths.map((m, i) => sight[i] && mouthRect(m, camera, transform, pad));
       scene.traverseVisible(mesh => {
         if (!(mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh) || !mesh.geometry) return;
         for (let a = mesh; a; a = a.parent) if (a === interior) return;
