@@ -50,13 +50,14 @@ function mouthSamples(mouth, transform) {
   return points;
 }
 
-export function createPortalCull({ scene, interior, mouths, transform, route, occluder = null, corridor = 10, pad = .12, inset = .5 }) {
+export function createPortalCull({ scene, interior, mouths, transform, route, occluder: given = null, corridor = 10, pad = .12, inset = .5 }) {
+  const occluder = typeof given === 'function' ? given : () => given;
   const samples = mouths.map(m => mouthSamples(m, transform)), ray = new T.Vector3();
   let sightFrom = null, sight = mouths.map(() => true);
   const mouthInSight = (i, eye) => samples[i].some(point => {
     const distance = ray.subVectors(point, eye).length();
     if (distance < .01) return true;
-    return !(occluder.cast(eye, ray.multiplyScalar(1 / distance), distance) < distance - .05);
+    return !(occluder().cast(eye, ray.multiplyScalar(1 / distance), distance) < distance - .05);
   });
   let hidden = [];
   const outward = mouths.map(m => new T.Vector3(...m.outward)), floor = mouths.map(m => new T.Vector3(...m.floorCenter));
@@ -83,7 +84,7 @@ export function createPortalCull({ scene, interior, mouths, transform, route, oc
       this.restore();
       camera.updateMatrixWorld();
       if (mouths.some((_, i) => beyond(camera.position, i) > -inset)) return 0;
-      if (occluder && (!sightFrom || sightFrom.distanceToSquared(camera.position) > .0625)) {
+      if (occluder() && (!sightFrom || sightFrom.distanceToSquared(camera.position) > .0625)) {
         sightFrom = camera.position.clone(); sight = mouths.map((_, i) => mouthInSight(i, camera.position));
       }
       const rects = mouths.map((m, i) => sight[i] && mouthRect(m, camera, transform, pad));

@@ -371,10 +371,11 @@ export class CaveLink {
   cullThroughMouths() {
     if (!this.portalCull) {
       const scene = this.host.scene, after = scene.onAfterRender;
-      this.portalCull = createPortalCull({ scene, interior: this.assets.root, mouths: this.mouths, transform: this.transform, route: this.route, occluder: this.bodyRays });
+      this.portalCull = createPortalCull({ scene, interior: this.assets.root, mouths: this.mouths, transform: this.transform, route: this.route, occluder: () => this.bodyRays });
       scene.onAfterRender = (...args) => { this.portalCull.restore(); after.apply(scene, args); };
     }
-    this.portalCull.update(this.host.camera);
+    const eye = this.host.camera.position;
+    if (this.regionAt(eye.x, eye.z) === 'cave') this.portalCull.update(this.host.camera);
   }
 }
 
