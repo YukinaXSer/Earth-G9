@@ -388,7 +388,7 @@ export class Rainforest {
   movePlayer(dt, forward, side) {
     const length = Math.max(1, Math.hypot(forward, side));
     const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 8 : 4.3) * dt / length;
-    const steps = Math.ceil(dt / 0.035);
+    const steps = Math.max(Math.ceil(dt / 0.035), Math.ceil(speed * Math.hypot(forward, side) / 0.075));
     for (let step = 0; step < steps; step++) {
       const nx = this.position.x + (-Math.sin(this.yaw) * forward + Math.cos(this.yaw) * side) * speed / steps;
       const nz = this.position.z + (-Math.cos(this.yaw) * forward - Math.sin(this.yaw) * side) * speed / steps;
