@@ -6,6 +6,7 @@ import { XianxiaMountain, MOUNTAIN_ENTRANCE, MOUNTAIN_LIGHTING } from '../xianxi
 import { BOUNDS, groundHeight, isWalkableGround } from '../data.js';
 import { createColliderIndex } from '../captured-collisions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createPacer } from './cave-yield.js';
 import { terrainCutWriter } from './cave-terrain.js';
 import { clipMountainAperture, clipMountainApertureAsync, limitMountainToExit } from './cave-aperture.js';
 import { holdMountainBackdrop } from './cave-mountain-backdrop.js';
@@ -18,7 +19,6 @@ import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-f
 import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
-const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
 export class CaveLink {
   constructor(host) {
@@ -95,10 +95,11 @@ export class CaveLink {
       this.attachMountain();
     } catch (error) { this.state = 'failed'; this.error = error; console.error('Cave streaming failed:', error); }
   }
-  async prepareNativeFloorPatch(yieldFrame = frame) {
+  get frame() { return this.pacer ??= createPacer(); }
+  async prepareNativeFloorPatch(yieldFrame = this.frame) {
     this.nativeFloorPatch = await createNativeCaveFloorPatch(this.assets.material, this.assets.root, this.route, this.mouths[1], yieldFrame, this.fit.volume.radius);
   }
-  async loadMountainAssets(yieldFrame = frame) {
+  async loadMountainAssets(yieldFrame = this.frame) {
     await this.clearEntrance();
     this.attachCave();
     await Promise.all([
@@ -178,7 +179,7 @@ export class CaveLink {
     const nativeCliff = this.fit.mouths[1].strategy === 'native-cliff';
     return { nativeCliff, outwardDepth: nativeCliff ? this.fit.mouths[1].nativeOpeningExtensionMetres : 0, floorHandoff: this.floorHandoff, geometryCache: this.mountainGeometry, floorHeight, insideBody };
   }
-  async prepareMountainMeshesAsync(root, yieldFrame = frame) {
+  async prepareMountainMeshesAsync(root, yieldFrame = this.frame) {
     this.nativeFloorPatch?.restore(root);
     if (root === this.mountain.group && !this.mountainWatching) {
       this.mountainWatching = true; this.mountainPreparation = Promise.resolve();
@@ -247,7 +248,7 @@ export class CaveLink {
     }
     this.preparedTerrain = this.host.ground.geometry.clone();
     this.openTerrain(this.preparedTerrain);
-    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, frame);
+    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, this.frame);
     this.dressing.add(this.forestDressing);
     await warmCaveAssets({ root: this.dressing, textures: [] }, this.host.renderer, this.host.camera, this.host.scene);
   }
@@ -294,7 +295,7 @@ export class CaveLink {
       for (let i = 0; i < cell.count; i++) { cell.getMatrixAt(i, matrix); point.setFromMatrixPosition(matrix); if (point.distanceTo(mouth) < 10) cell.setMatrixAt(i, hidden); }
       cell.instanceMatrix.needsUpdate = true;
     }
-    await cullForestInCave(h.habitat, this.forestDressing, this.transform.clone().invert(), this.fit.volume, data.mouths, frame);
+    await cullForestInCave(h.habitat, this.forestDressing, this.transform.clone().invert(), this.fit.volume, data.mouths, this.frame);
   }
   regionAt(x, z) {
     const inCorridor = x >= this.bounds.min.x && x <= this.bounds.max.x && z >= this.bounds.min.z && z <= this.bounds.max.z;

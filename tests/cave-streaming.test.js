@@ -31,6 +31,8 @@ function bootWorld(t, { lowDetail = false, failure } = {}) {
     if (url === failure) throw new Error('asset unavailable');
     const geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 1], 3));
     geometry.setIndex([0, 1, 2]); geometry.computeVertexNormals();
+    geometry.setAttribute('_lod_position', geometry.getAttribute('position').clone()).setAttribute('_lod_normal', geometry.getAttribute('normal').clone())
+      .setAttribute('uv1', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
     const scene = new T.Group(); scene.add(new T.Mesh(geometry, new T.MeshStandardMaterial())); return { scene };
   });
   const world = {
@@ -53,7 +55,7 @@ function bootWorld(t, { lowDetail = false, failure } = {}) {
 
 for (const lowDetail of [false, true]) test(`actual ${lowDetail ? 'low' : 'high'}-quality loaders match main before the first frame; cave starts only after frame and idle`, async t => {
   const boot = bootWorld(t, { lowDetail });
-  assert.equal(baseline.baseline, 'e83d5fb8103a44a63036c1c9052c81c21e0f3853');
+  assert.equal(baseline.baseline, '434a66528d8e6af2eb8b7fe16b0d775126677698');
   assert.equal(boot.frames.length, 0);
   await Rainforest.prototype.loadHabitat.call(boot.world);
   assert.deepEqual([...boot.beforeFrame].sort(), [...baseline.assets].sort());
