@@ -482,7 +482,8 @@ test('initial rainforest asset requests stay identical to the recorded productio
   const world = readFileSync(new URL('../src/world.js', import.meta.url), 'utf8');
   const files = [...habitat.match(/const FILES = \{([^}]+)\}/)[1].matchAll(/\w+: '([^']+)'/g)].map(m => m[1] === 'captured-banyan' ? 'captured-banyan-low' : m[1]);
   files.push('captured-banyan-far', 'morpho-butterfly');
-  const requested = [...files.map(name => `/models/${name}.glb`), ...[...world.matchAll(/texture\('([^']+)'/g)].map(m => '/textures/' + m[1]), ...[...world.matchAll(/hdrLoader.loadAsync\('([^']+)'/g)].map(m => m[1])];
+  const nearTrunks = readFileSync(new URL('../src/near-trunks.js', import.meta.url), 'utf8');
+  const requested = [...files.map(name => `/models/${name}.glb`), ...[...nearTrunks.matchAll(/geometryLoading \?\?= new GLTFLoader\(\)\.loadAsync\('([^']+)'/g)].map(m => m[1]), ...[...world.matchAll(/texture\('([^']+)'/g)].map(m => '/textures/' + m[1]), ...[...world.matchAll(/hdrLoader.loadAsync\('([^']+)'/g)].map(m => m[1])];
   assert.deepEqual(requested.sort(), [...baseline.assets].sort());
   assert.match(world, /scheduleCave\(start = \(\) => import\('\.\/cave\/cave-link.js'\)/);
   assert.ok(world.indexOf('this.initializing = false;') < world.indexOf("import('./cave/cave-link.js')"));
