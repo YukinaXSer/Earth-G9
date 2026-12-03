@@ -72,12 +72,16 @@ export class CaveLink {
       await warmCaveAssets(this.assets, host.renderer, host.camera, host.scene);
       this.phase = 'dress-mouths';
       await this.dress();
+      this.phase = 'load-mountain';
       await this.loadMountainAssets();
       this.mountain.group.updateMatrixWorld(true);
       this.prepareMountainMaterials(this.mountain.group, Object.values(this.mountain.world.photographicGround.textures));
       host.renderer.localClippingEnabled = true;
+      this.phase = 'clip-mountain';
       await this.prepareMountainMeshesAsync(this.mountain.group);
+      this.phase = 'stream-mountain';
       await this.mountainPreparation;
+      this.phase = 'warm-handoff';
       this.nativeFloor = createMountainHandoffFloor(this.mountain.group, this.route, this.floorHandoff);
       const nativeFloor = this.mountain.group.getObjectByName('native-mountain');
       useMountainFloorMaterial(mesh, this.floorHandoff, Array.isArray(nativeFloor.material) ? nativeFloor.material[0] : nativeFloor.material);
