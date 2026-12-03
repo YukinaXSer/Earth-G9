@@ -1,18 +1,21 @@
 import * as T from 'three';
 
-const corner = new T.Vector3(), center = new T.Vector3(), view = new T.Vector3();
+const corner = new T.Vector3(), view = new T.Vector3();
 const sphere = new T.Sphere();
 
 function mouthRect(mouth, camera, transform, pad) {
   const [[ax, ay, az], [bx, by, bz]] = mouth.bounds, rect = [Infinity, Infinity, -Infinity, -Infinity];
+  let behind = 0;
   for (const x of [ax, bx]) for (const y of [ay, by]) for (const z of [az, bz]) {
     corner.set(x, y, z).applyMatrix4(transform);
     view.copy(corner).applyMatrix4(camera.matrixWorldInverse);
-    if (view.z > -camera.near) return null;
+    if (view.z > -camera.near) { behind++; continue; }
     corner.project(camera);
     rect[0] = Math.min(rect[0], corner.x); rect[1] = Math.min(rect[1], corner.y);
     rect[2] = Math.max(rect[2], corner.x); rect[3] = Math.max(rect[3], corner.y);
   }
+  if (behind === 8) return false;
+  if (behind) return true;
   if (rect[2] < -1 - pad || rect[0] > 1 + pad || rect[3] < -1 - pad || rect[1] > 1 + pad) return false;
   return [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
 }
@@ -38,10 +41,27 @@ function seenThrough(rect, camera) {
   return x + rx >= rect[0] && x - rx <= rect[2] && y + ry >= rect[1] && y - ry <= rect[3];
 }
 
-export function createPortalCull({ scene, interior, mouths, transform, pad = .12, inset = .5 }) {
+const segment = new T.Line3(), closest = new T.Vector3();
+
+export function createPortalCull({ scene, interior, mouths, transform, route, corridor = 10, pad = .12, inset = .5 }) {
   let hidden = [];
   const outward = mouths.map(m => new T.Vector3(...m.outward)), floor = mouths.map(m => new T.Vector3(...m.floorCenter));
   const beyond = (point, i) => point.clone().sub(floor[i]).dot(outward[i]);
+  const points = route.map(p => new T.Vector3(...p)), reach = new WeakMap();
+  const nearRoute = s => {
+    for (let i = 1; i < points.length; i++) {
+      segment.set(points[i - 1], points[i]).closestPointToPoint(s.center, true, closest);
+      if (closest.distanceTo(s.center) < s.radius + corridor) return true;
+    }
+    return false;
+  };
+  const inCorridor = (mesh, s) => {
+    const known = reach.get(mesh);
+    if (known && known.center.equals(s.center) && known.radius === s.radius) return known.near;
+    const near = nearRoute(s);
+    reach.set(mesh, { center: s.center.clone(), radius: s.radius, near });
+    return near;
+  };
   return {
     get hidden() { return hidden.length; },
     restore() { for (const mesh of hidden) mesh.visible = true; hidden = []; },
@@ -54,14 +74,12 @@ export function createPortalCull({ scene, interior, mouths, transform, pad = .12
         if (!(mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh) || !mesh.geometry) return;
         for (let a = mesh; a; a = a.parent) if (a === interior) return;
         const s = worldSphere(mesh);
-        center.copy(s.center);
-        const side = floor.findIndex((f, i) => center.clone().sub(f).dot(outward[i]) > s.radius);
-        if (side < 0) return;
-        const rect = rects[side];
-        if (rect === null || (rect && seenThrough(rect, camera))) return;
+        if (inCorridor(mesh, s)) return;
+        if (rects.some(rect => rect === true || (rect && seenThrough(rect, camera)))) return;
         hidden.push(mesh);
       });
       for (const mesh of hidden) mesh.visible = false;
+      this.last = hidden.length;
       return hidden.length;
     },
   };

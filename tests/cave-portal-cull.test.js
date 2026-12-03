@@ -8,22 +8,23 @@ const box = (x, z, name) => { const m = new T.Mesh(new T.BoxGeometry(2, 2, 2)); 
 function setup() {
   const scene = new T.Scene(), interior = new T.Group(), wall = box(0, -10, 'wall');
   interior.add(wall);
-  const ahead = box(0, -40, 'ahead'), aside = box(60, -40, 'aside'), behind = box(0, 30, 'behind'), inMouth = box(0, -21, 'inMouth');
-  scene.add(interior, ahead, aside, behind, inMouth);
+  const ahead = box(0, -40, 'ahead'), aside = box(60, -40, 'aside'), rock = box(14, -30, 'rock'), behind = box(0, 30, 'behind'), inMouth = box(0, -21, 'inMouth');
+  scene.add(interior, ahead, aside, behind, inMouth, rock);
   scene.updateMatrixWorld(true);
   const mouths = [
     { floorCenter: [0, 0, 0], outward: [0, 0, 1], bounds: [[-2, 0, -1], [2, 3, 1]] },
     { floorCenter: [0, 0, -20], outward: [0, 0, -1], bounds: [[-2, 0, -21], [2, 3, -19]] },
   ];
-  const cull = createPortalCull({ scene, interior, mouths, transform: new T.Matrix4() });
+  const cull = createPortalCull({ scene, interior, mouths, transform: new T.Matrix4(), route: [[0, 0, 0], [0, 0, -10], [0, 0, -20]], corridor: 3 });
   const camera = new T.PerspectiveCamera(70, 16 / 9, .05, 220);
-  return { scene, cull, camera, wall, ahead, aside, behind, inMouth };
+  return { scene, cull, camera, wall, ahead, aside, behind, inMouth, rock };
 }
 
 test('inside the cave only outside meshes framed by a mouth are drawn', () => {
-  const { cull, camera, wall, ahead, aside, behind, inMouth } = setup();
+  const { cull, camera, wall, ahead, aside, behind, inMouth, rock } = setup();
   camera.position.set(0, 1.8, -10);
-  assert.equal(cull.update(camera), 1);
+  assert.equal(cull.update(camera), 2);
+  assert.equal(rock.visible, false);
   assert.equal(ahead.visible, true);
   assert.equal(inMouth.visible, true);
   assert.equal(wall.visible, true);
@@ -37,7 +38,7 @@ test('inside the cave only outside meshes framed by a mouth are drawn', () => {
   cull.update(camera);
   assert.equal(behind.visible, false);
   cull.restore();
-  assert.equal(aside.visible && behind.visible, true);
+  assert.equal(aside.visible && rock.visible, true);
 });
 
 test('a mouth behind the camera keeps its side drawn and nothing is culled outside the cave', () => {
