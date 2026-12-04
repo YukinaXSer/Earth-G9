@@ -19,7 +19,7 @@ import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLow
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
 import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
-import { fillScanHoles } from './cave-scan-holes.js';
+import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
@@ -235,12 +235,17 @@ export class CaveLink {
     forest.traverse(mesh => {
       if (!mesh.isMesh) return;
       fillScanHoles(mesh.geometry, 3, mesh.matrixWorld);
+      const mouth = new T.Vector3(...this.mouths[0].floorCenter);
+      smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => point.distanceTo(mouth) < 7 && point.y > mouth.y + 1.2);
       mesh.material.dispose(); mesh.material = this.assets.material; mesh.receiveShadow = true; mesh.castShadow = true;
       mesh.geometry.setAttribute('caveWallOnly', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1));
     });
     forest.userData.caveEnd = 0; this.dressing.add(forest);
     const { scene: mountain } = await new GLTFLoader().loadAsync('/cave/mouth-mountain.glb');
     attachCaveRoute(mountain, data.route); mountain.applyMatrix4(this.transform); mountain.userData.caveEnd = 1;
+    mountain.updateMatrixWorld(true);
+    const mountainMouth = new T.Vector3(...this.mouths[1].floorCenter);
+    mountain.traverse(mesh => { if (mesh.isMesh) { fillScanHoles(mesh.geometry, 3, mesh.matrixWorld); smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => point.distanceTo(mountainMouth) < 9 && point.y > mountainMouth.y + 1.2); } });
     mountain.traverse(mesh => { if (mesh.isMesh) { mesh.material.dispose(); mesh.material = this.assets.material; mesh.receiveShadow = true; mesh.castShadow = true; mesh.geometry.setAttribute('caveWallOnly', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1)); mesh.geometry.setAttribute('caveGranite', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1)); } });
     this.dressing.add(mountain);
     const obstacles = [], v = new T.Vector3(); this.dressing.updateMatrixWorld(true);

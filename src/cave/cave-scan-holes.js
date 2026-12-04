@@ -73,3 +73,29 @@ export function fillScanHoles(geometry, maxPerimeter = 3, matrix = new Matrix4()
   geometry.computeBoundingSphere(); geometry.computeBoundingBox();
   return holes.length;
 }
+
+// Relaxes the scan's open border along itself where `inside` holds, so a cut edge seen up close follows the rock instead of a saw-tooth of triangle tips.
+export function smoothScanBorder(geometry, matrix, inside, iterations = 6) {
+  const index = geometry.index, position = geometry.attributes.position;
+  if (!index || !position || position.isInterleavedBufferAttribute) return 0;
+  const world = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix));
+  const keys = new Map(), weld = world.map(p => { const key = `${Math.round(p.x * 500)},${Math.round(p.y * 500)},${Math.round(p.z * 500)}`; if (!keys.has(key)) keys.set(key, keys.size); return keys.get(key); });
+  const counts = new Map();
+  for (let i = 0; i < index.count; i += 3) for (let j = 0; j < 3; j++) {
+    const a = weld[index.getX(i + j)], b = weld[index.getX(i + (j + 1) % 3)];
+    if (a !== b) { const edge = a < b ? `${a}_${b}` : `${b}_${a}`; counts.set(edge, (counts.get(edge) ?? 0) + 1); }
+  }
+  const neighbours = new Map();
+  for (const [edge, count] of counts) if (count === 1) { const [a, b] = edge.split('_').map(Number); for (const [x, y] of [[a, b], [b, a]]) { if (!neighbours.has(x)) neighbours.set(x, []); neighbours.get(x).push(y); } }
+  const members = new Map(); weld.forEach((w, i) => { if (!members.has(w)) members.set(w, []); members.get(w).push(i); });
+  const points = new Map([...members].map(([w, list]) => [w, world[list[0]].clone()]));
+  const moving = [...neighbours].filter(([w, n]) => n.length === 2 && inside(points.get(w))).map(([w]) => w);
+  for (let k = 0; k < iterations; k++) {
+    const next = moving.map(w => { const [a, b] = neighbours.get(w); return points.get(w).clone().multiplyScalar(.5).addScaledVector(points.get(a), .25).addScaledVector(points.get(b), .25); });
+    moving.forEach((w, i) => points.get(w).copy(next[i]));
+  }
+  const local = new Matrix4().copy(matrix).invert(), p = new Vector3();
+  for (const w of moving) for (const i of members.get(w)) { p.copy(points.get(w)).applyMatrix4(local); position.setXYZ(i, p.x, p.y, p.z); }
+  position.needsUpdate = true; geometry.computeBoundingSphere(); geometry.computeBoundingBox();
+  return moving.length;
+}
