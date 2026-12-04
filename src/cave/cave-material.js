@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, DoubleSide, Matrix4 } from 'three';
+import { MeshStandardMaterial, DoubleSide, Matrix4, Vector3 } from 'three';
 
 export const CAVE_TEXTURE_SETS = ['rock_face_03', 'rock_surface', 'rock_face_04', 'rock_ground_02'];
 export const CAVE_REPEAT_METRES = 1.8;
@@ -14,6 +14,7 @@ uniform float caveNormalStrength;
 uniform float caveRouteLength;
 uniform float caveViewerBrightness;
 uniform float caveViewerDepth;
+uniform vec3 caveMouthOutward[2];
 uniform float caveGroundEnabled;
 uniform float caveGroundMetres;
 uniform float caveGroundReflectance;
@@ -93,6 +94,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
   const viewerBrightness = { value: 1 };
   material.userData.viewerBrightness = viewerBrightness;
   const viewerDepth = material.userData.viewerDepth = { value: 0 };
+  const mouthOutward = material.userData.mouthOutward = { value: [new Vector3(), new Vector3()] };
   const mountainFloor = material.userData.mountainFloor = {
     caveGroundEnabled: { value: 0 }, caveGroundMetres: { value: 1 }, caveGroundReflectance: { value: .35 },
     caveGroundWorldToLocal: { value: new Matrix4() }, caveMountainGround: { value: sets[3].color }
@@ -104,6 +106,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
     shader.uniforms.caveRouteLength = { value: routeLength };
     shader.uniforms.caveViewerBrightness = viewerBrightness;
     shader.uniforms.caveViewerDepth = viewerDepth;
+    shader.uniforms.caveMouthOutward = mouthOutward;
     sets.forEach((set, i) => {
       for (const [name, key] of [['Color', 'color'], ['Normal', 'normal'], ['Rough', 'roughness']]) {
         shader.uniforms['cave' + name + i] = { value: set[key] };
@@ -205,6 +208,10 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         vec3 caveLightColour = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
         vec3 caveBounced = diffuseColor.rgb * dot(caveLightColour, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.04, 1.0, 0.93);
         outgoingLight = mix(outgoingLight, caveBounced, 0.85 * smoothstep(0.0, 3.0, caveDepth) * (1.0 - caveExterior) * (1.0 - vCaveWallOnly));
+        // Daylight bounced off the sunlit ground outside a mouth lights the hollow's roof, which faces away from sun and sky, so its relief still reads.
+        vec3 caveBounceFrom = normalize((vCaveRoute > 0.5 ? caveMouthOutward[1] : caveMouthOutward[0]) - vec3(0.0, 0.75, 0.0));
+        float caveBounceLight = max(0.0, dot(caveWorldNormal, caveBounceFrom)) * exp(-max(0.0, caveDepth - 1.0) / 7.0) * smoothstep(0.0, 1.5, caveDepth) * (1.0 - caveExterior);
+        outgoingLight += diffuseColor.rgb * vec3(0.55, 0.52, 0.47) * caveBounceLight * mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
         #include <opaque_fragment>
       `);
   };
