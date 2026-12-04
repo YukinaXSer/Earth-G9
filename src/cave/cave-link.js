@@ -266,6 +266,8 @@ export class CaveLink {
   addMouthLights() {
     this.spills = this.mouths.map((m, i) => {
       const light = this.host.mouthLights[i]; light.color.set(i ? '#d5e0ed' : '#eadcc2'); light.intensity = 35;
+      // Daylight through a mouth lights its first few metres, not the far wall, so the opening reads as a way in.
+      light.distance = 14; light.decay = 2;
       light.position.fromArray(m.floorCenter).add(new T.Vector3(0, 2.5, 0)).addScaledVector(new T.Vector3(...m.outward), 1);
       light.target.position.fromArray(m.floorCenter).addScaledVector(new T.Vector3(...m.outward), -8); light.target.position.y += 1;
       return light;
@@ -374,6 +376,7 @@ export class CaveLink {
     const near = this.locate(this.host.position.x, this.host.position.z), t = near.region === 'mountain' ? 1 : near.region === 'forest' ? 0 : near.along / this.length;
     if (this.caveVoid) this.caveVoid.caveVoidInside.value = near.region === 'mountain' ? 0 : 1;
     this.region = near.region === 'mountain' ? '青岚境' : near.region === 'cave' ? '山腹石径' : null;
+    this.world = t < .5 ? '原生雨林' : '青岚境';
     const depth = Math.sin(Math.PI * T.MathUtils.smoothstep(t, 0, 1));
     this.lighting.blend = t; this.lighting.brightness = 1 - .67 * depth;
     this.mountain.group.visible = this.ready;

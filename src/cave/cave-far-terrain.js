@@ -37,6 +37,19 @@ export function measureCaveVoid(uniforms, { route, length, pointAt, floorAt, cas
 
 export const CREVICE_MARGIN = 16;
 
+const CORRIDOR = `vec4 a = caveVoidRoute[i], b = caveVoidRoute[i + 1], sa = caveVoidSides[i], sb = caveVoidSides[i + 1];
+          vec2 ab = b.xy - a.xy, ap = vCaveVoidWorld.xz - a.xy;
+          float t = dot(ap, ab) / max(dot(ab, ab), 1e-6);
+          if ((i == 0 && t < 0.) || (i + 2 >= caveVoidCount && t > 1.)) continue;
+          t = clamp(t, 0., 1.);
+          vec2 offset = ap - ab * t;
+          float lateral = dot(offset, normalize(vec2(-ab.y, ab.x)));
+          vec4 s = mix(sa, sb, t);
+          float reach = lateral < 0. ? s.x : s.y, sideCeiling = lateral < 0. ? s.z : s.w, floor = mix(a.z, b.z, t), centre = mix(a.w, b.w, t);
+          float u = abs(lateral) / (max(reach, 1e-3) + 1.);
+          if (u > 1.) continue;
+          float top = u < .6 ? mix(centre, sideCeiling, u / .6) : mix(sideCeiling, floor + 1.5, (u - .6) / .4);`;
+
 export function inCaveCrevice(uniforms, x, z) {
   const b = uniforms.caveVoidBounds.value;
   return x > b.x - CREVICE_MARGIN && z > b.y - CREVICE_MARGIN && x < b.z + CREVICE_MARGIN && z < b.w + CREVICE_MARGIN;
@@ -59,10 +72,18 @@ export function shadeCaveCrevices(material, uniforms) {
   if (material.userData.caveCrevice) return material;
   const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
   material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer); shader.uniforms.caveVoidBounds = uniforms.caveVoidBounds;
+    compile.call(material, shader, renderer); Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = worldVarying(shader.vertexShader);
-    shader.fragmentShader = 'varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidBounds;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      if (!gl_FrontFacing && all(greaterThan(vCaveVoidWorld.xz, caveVoidBounds.xy - ${CREVICE_MARGIN}.)) && all(lessThan(vCaveVoidWorld.xz, caveVoidBounds.zw + ${CREVICE_MARGIN}.))) gl_FragColor.rgb *= .04;`);
+    shader.fragmentShader = `varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidRoute[${SAMPLES}];\nuniform vec4 caveVoidSides[${SAMPLES}];\nuniform vec4 caveVoidBounds;\nuniform int caveVoidCount;\n` + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      if (!gl_FrontFacing && all(greaterThan(vCaveVoidWorld.xz, caveVoidBounds.xy - ${CREVICE_MARGIN}.)) && all(lessThan(vCaveVoidWorld.xz, caveVoidBounds.zw + ${CREVICE_MARGIN}.))) {
+        // Inside the hollow itself the ground's underside shows as dark shards over the cave floor, so it is cut away there.
+        for (int i = 0; i < ${SAMPLES - 1}; i++) {
+          if (i + 1 >= caveVoidCount) break;
+          ${CORRIDOR}
+          if (vCaveVoidWorld.y > floor - 1. && vCaveVoidWorld.y < top + 1.) discard;
+        }
+        gl_FragColor.rgb *= .04;
+      }`);
   };
   material.customProgramCacheKey = () => (key === Material.prototype.customProgramCacheKey ? base : key.call(material)) + '-cave-crevice';
   material.userData.caveCrevice = true; material.needsUpdate = true;

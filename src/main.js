@@ -178,7 +178,7 @@ function updatePosition(position) {
     toast(`已到达${navigationTarget.name}。按 E 欣赏风景，按 P 留下照片。`); navigationTarget = null;
   }
   $('.location strong span').textContent = navigationTarget ? `· ${world.targetDirection(navigationTarget)}${navigationTarget.name} ${Math.ceil(Math.hypot(position.x - navigationTarget.x, position.z - navigationTarget.z))}米` : `· ${region}`;
-  const mountainRegion = world?.worldLink?.region === '青岚境';
+  const mountainRegion = world?.worldLink?.world === '青岚境';
   $('#region-world').textContent = mountainRegion ? '青岚境' : '原生雨林';
   $('#nav-world').firstChild.textContent = mountainRegion ? '青岚境 ' : '雨林之境 ';
   const points = [
