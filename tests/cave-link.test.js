@@ -19,6 +19,7 @@ import { loadProductionMountain, createProductionMountainRayIndex } from './prod
 import mountainEyes from './cave-mountain-eyes.json' with { type: 'json' };
 import { createMountainFloorSeal } from '../src/cave/cave-rock-cover.js';
 import { routePointAt } from '../src/cave/cave-floor-handoff.js';
+import { createCaveVoid, inCaveCrevice, measureCaveVoid } from '../src/cave/cave-far-terrain.js';
 
 const host = { scene: new T.Scene(), rain: new T.Group(), rainy: false, lowDetail: false, position: new T.Vector3(START.x, 0, START.z), keys: new Set(), colliderIndex: { query: () => [] } };
 host.canMove = Rainforest.prototype.canMove; host.groundHeight = Rainforest.prototype.groundHeight;
@@ -159,14 +160,22 @@ for (const end of [0, 1]) test(`${end ? 'mountain' : 'forest'} scan rim is close
     const a = {}, b = {}, near = surfaces.cast(start, direction, 2000, [], .0005, a), far = nativeIndex.cast(start, direction, 2000, b);
     return near <= far ? { distance: near, face: a.face } : { distance: far, face: b.face };
   };
-  const seen = { sky: 0, rock: 0, shell: 0, cave: 0 }, normal = new T.Vector3();
+  const seen = { sky: 0, rock: 0, shell: 0, cave: 0, crevice: 0 }, normal = new T.Vector3(), crevices = createCaveVoid();
+  measureCaveVoid(crevices, { route: link.route, length: link.length, pointAt: routePointAt, floorAt: (x, z) => link.floor.heightAt(x, z), cast: (o, d, m) => tube.cast(o, d, m) });
   for (const eye of eyes) for (const point of unjoined) {
     const direction = point.clone().sub(eye), distance = direction.length(); direction.normalize();
     if (cast(eye, direction, distance + .004) < distance - .003 || cast(eye, direction, distance + .004, true) <= distance + .003) continue;
     // The edge is in view: what shows just past it decides whether it is a skyline, a silhouette against rock, or a hole.
     const at = `${fit.mouth} boundary ${point.toArray().map(v => +v.toFixed(2))} from ${eye.toArray().map(v => +v.toFixed(2))}`;
     const start = point.clone().addScaledVector(direction, .01), hit = behind(start, direction);
-    if (!Number.isFinite(hit.distance)) { assert.ok(direction.y > -.02, `Void below the horizon past ${at}`); seen.sky++; continue; }
+    if (!Number.isFinite(hit.distance)) {
+      // Nothing behind the edge: fine where the sight line runs over the land to the horizon, a hole where it dips under the ground at the mouth.
+      if (!end) for (let t = 0; t < 60 && start.clone().addScaledVector(direction, t).distanceTo(new T.Vector3(...link.mouths[0].floorCenter)) < 15 && Math.abs(start.z + direction.z * t - TERRAIN.centerZ) < TERRAIN.depth / 2 && Math.abs(start.x + direction.x * t) < TERRAIN.width / 2; t += .5) {
+        const q = start.clone().addScaledVector(direction, t);
+        assert.ok(q.y > groundHeight(q.x, q.z) - .3, `Hole under the ground at ${q.toArray().map(v => +v.toFixed(2))} past ${at}`);
+      }
+      seen.sky++; continue;
+    }
     const where = start.clone().addScaledVector(direction, hit.distance);
     if (bodyFaces.has(hit.face)) {
       triangle.set(...hit.face.vertices).getNormal(normal);
@@ -178,8 +187,10 @@ for (const end of [0, 1]) test(`${end ? 'mountain' : 'forest'} scan rim is close
     }
     if (end) {
       const terrain = {}, onTerrain = Math.abs(terrainOnly.cast(start, direction, hit.distance + .01, terrain) - hit.distance) < .001;
-      const up = onTerrain && triangle.set(...terrain.face.vertices).getNormal(normal) && Math.sign(normal.y) * normal.dot(direction);
-      assert.ok(!onTerrain || up < 0, `Underside of the terrain at ${where.toArray().map(v => +v.toFixed(2))} past ${at}`);
+      // The mountain ground is wound outward, so reaching its back face means looking at it from inside or underneath.
+      const facing = onTerrain && triangle.set(...terrain.face.vertices).getNormal(normal).dot(direction);
+      if (onTerrain && facing > 0 && inCaveCrevice(crevices, where.x, where.z)) { seen.crevice++; continue; }
+      assert.ok(!onTerrain || facing < 0, `Underside of the terrain at ${where.toArray().map(v => +v.toFixed(2))} past ${at} (crevice bounds ${crevices.caveVoidBounds.value.toArray().map(v => +v.toFixed(1))})`);
     } else assert.ok(where.y > groundHeight(where.x, where.z) - .3, `Under the terrain at ${where.toArray().map(v => +v.toFixed(2))} past ${at}`);
     seen.rock++;
   }

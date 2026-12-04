@@ -35,12 +35,15 @@ export function measureCaveVoid(uniforms, { route, length, pointAt, floorAt, cas
   return count;
 }
 
-export function excludeCaveVoid(material, uniforms) {
-  if (material.userData.caveVoid) return material;
-  const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
-  material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer); Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec3 vCaveVoidWorld;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+export const CREVICE_MARGIN = 12;
+
+export function inCaveCrevice(uniforms, x, z) {
+  const b = uniforms.caveVoidBounds.value;
+  return x > b.x - CREVICE_MARGIN && z > b.y - CREVICE_MARGIN && x < b.z + CREVICE_MARGIN && z < b.w + CREVICE_MARGIN;
+}
+
+function worldVarying(vertexShader) {
+  return 'varying vec3 vCaveVoidWorld;\n' + vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 caveVoidWorld = vec4(transformed, 1.);
       #ifdef USE_BATCHING
         caveVoidWorld = batchingMatrix * caveVoidWorld;
@@ -49,6 +52,29 @@ export function excludeCaveVoid(material, uniforms) {
         caveVoidWorld = instanceMatrix * caveVoidWorld;
       #endif
       vCaveVoidWorld = (modelMatrix * caveVoidWorld).xyz;`);
+}
+
+// Around the cave the mountain ground's underside lies inside the rock mass, so it shades like a deep crevice instead of sunlit ground.
+export function shadeCaveCrevices(material, uniforms) {
+  if (material.userData.caveCrevice) return material;
+  const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer); shader.uniforms.caveVoidBounds = uniforms.caveVoidBounds;
+    shader.vertexShader = worldVarying(shader.vertexShader);
+    shader.fragmentShader = 'varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidBounds;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      if (!gl_FrontFacing && all(greaterThan(vCaveVoidWorld.xz, caveVoidBounds.xy - ${CREVICE_MARGIN}.)) && all(lessThan(vCaveVoidWorld.xz, caveVoidBounds.zw + ${CREVICE_MARGIN}.))) gl_FragColor.rgb *= .04;`);
+  };
+  material.customProgramCacheKey = () => (key === Material.prototype.customProgramCacheKey ? base : key.call(material)) + '-cave-crevice';
+  material.userData.caveCrevice = true; material.needsUpdate = true;
+  return material;
+}
+
+export function excludeCaveVoid(material, uniforms) {
+  if (material.userData.caveVoid) return material;
+  const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer); Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = worldVarying(shader.vertexShader);
     shader.fragmentShader = `varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidRoute[${SAMPLES}];\nuniform vec4 caveVoidSides[${SAMPLES}];\nuniform vec4 caveVoidBounds;\nuniform int caveVoidCount;\nuniform float caveVoidInside;\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float caveVoidMargin = caveVoidInside > .5 ? 25. : 1.;
       if (all(greaterThan(vCaveVoidWorld.xz, caveVoidBounds.xy - caveVoidMargin)) && all(lessThan(vCaveVoidWorld.xz, caveVoidBounds.zw + caveVoidMargin))) for (int i = 0; i < ${SAMPLES - 1}; i++) {

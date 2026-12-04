@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { createCaveVoid, excludeCaveVoid, measureCaveVoid } from '../src/cave/cave-far-terrain.js';
+import { createCaveVoid, excludeCaveVoid, measureCaveVoid, shadeCaveCrevices } from '../src/cave/cave-far-terrain.js';
 
 const route = [[0, 0, 0], [0, 0, -50]].map(p => new T.Vector3(...p));
 const pointAt = (points, along) => points[0].clone().lerp(points[1], along / 50);
@@ -34,4 +34,14 @@ test('far mountain terrain is cut only inside the cave hollow and keeps its own 
     assert.equal(shader.fragmentShader.match(/discard;/g).length, 2);
     assert.equal(material.customProgramCacheKey(), key + '-cave-void');
   }
+});
+
+test('the near mountain ground shades only its underside near the cave as a crevice', () => {
+  const uniforms = createCaveVoid(), material = new T.MeshStandardMaterial(), key = material.customProgramCacheKey();
+  assert.equal(shadeCaveCrevices(material, uniforms), shadeCaveCrevices(material, uniforms));
+  const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader, fragmentShader: T.ShaderLib.standard.fragmentShader };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.caveVoidBounds, uniforms.caveVoidBounds);
+  assert.match(shader.fragmentShader, /!gl_FrontFacing && all\(greaterThan/);
+  assert.equal(material.customProgramCacheKey(), key + '-cave-crevice');
 });

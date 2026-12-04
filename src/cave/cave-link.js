@@ -14,7 +14,7 @@ import { holdMountainBackdrop } from './cave-mountain-backdrop.js';
 import { CaveRayIndex } from './cave-rays.js';
 import { createNativeCaveFloorPatch } from './cave-native-floor.js';
 import { warmMountainHorizon } from './cave-horizon.js';
-import { createCaveVoid, excludeCaveVoid, measureCaveVoid } from './cave-far-terrain.js';
+import { createCaveVoid, excludeCaveVoid, measureCaveVoid, shadeCaveCrevices } from './cave-far-terrain.js';
 import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLowTextureFiltering } from './cave-low-tier.js';
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
@@ -149,6 +149,7 @@ export class CaveLink {
     this.nativeFloorPatch?.apply(root);
     this.caveVoid ??= createCaveVoid();
     root.traverse(mesh => {
+      if (mesh.isMesh && mesh.name === 'native-mountain') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => shadeCaveCrevices(m, this.caveVoid)) : shadeCaveCrevices(mesh.material, this.caveVoid);
       if (mesh.isMesh && mesh.name === 'native-mountain-far') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => excludeCaveVoid(m, this.caveVoid)) : excludeCaveVoid(mesh.material, this.caveVoid);
     });
   }
@@ -271,24 +272,36 @@ export class CaveLink {
     });
   }
   openTerrain(g = this.host.ground.geometry) {
-    const p = g.getAttribute('position'), index = g.index, keep = [];
+    const p = g.getAttribute('position'), index = g.index, keep = [], tuck = [];
     const contact = terrainCutWriter(g);
     const box = new T.Box3().setFromPoints(this.route.map(p => new T.Vector3(...p))).expandByScalar(26);
     for (let i = 0; i < index.count; i += 3) {
       const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)], x = ids.reduce((s, k) => s + p.getX(k), 0) / 3, z = ids.reduce((s, k) => s + p.getZ(k), 0) / 3;
+      const inside = mouthDistance({ x, z }, this.mouths[0]);
+      // Just inside the forest mouth the ground runs on under the scanned floor's front edge, sunk below it, so no sliver opens between them.
+      if (inside < 0 && inside > -3 && ids.some(k => this.floor?.heightAt(p.getX(k), p.getZ(k)) != null) && nearestRoute(x, z, this.route).distance < 9) {
+        tuck.push(...ids.map((k, j) => contact.append(ids, [0, 1, 2].map(n => +(n === j)))));
+        continue;
+      }
       if (contact.records.has(i / 3)) {
         for (const weights of contact.records.get(i / 3)) keep.push(contact.append(ids, weights));
         continue;
       }
       if (x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z) {
         const near = nearestRoute(x, z, this.route);
-        if (near.distance < 9 && mouthDistance({ x, z }, this.mouths[0]) < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
+        if (near.distance < 9 && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
       }
       keep.push(...ids);
     }
     contact.finish();
+    const sunk = g.getAttribute('position');
+    for (const k of new Set(tuck)) {
+      const floor = this.floor.heightAt(sunk.getX(k), sunk.getZ(k));
+      if (floor != null) sunk.setY(k, Math.min(sunk.getY(k), floor - .05));
+    }
     g.setIndex(keep);
     clipForestSurface(g, this.route, this.mouths);
+    if (tuck.length) g.setIndex([...g.index.array, ...tuck]);
   }
   async clearEntrance() {
     const h = this.host, mouth = new T.Vector3(...this.mouths[0].floorCenter);

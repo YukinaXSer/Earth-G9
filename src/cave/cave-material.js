@@ -193,6 +193,10 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         float caveReach = exp(-max(0.0, caveDepth - caveViewerDepth - 6.0) / 5.0);
         caveInteriorLight *= mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
         outgoingLight *= mix(caveInteriorLight, 1.0, caveExterior);
+        // Past the mouth the rock is lit by light bounced off rock, not by the open sky, so the sky's tint fades out.
+        vec3 caveLightColour = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
+        vec3 caveBounced = diffuseColor.rgb * dot(caveLightColour, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.04, 1.0, 0.93);
+        outgoingLight = mix(outgoingLight, caveBounced, 0.85 * smoothstep(1.0, 5.0, caveDepth) * (1.0 - caveExterior) * (1.0 - vCaveWallOnly));
         #include <opaque_fragment>
       `);
   };
