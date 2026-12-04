@@ -31,13 +31,14 @@ export function resumeCaveView(host, pending) {
   const link = host.worldLink, view = pending?.view;
   if (!pending || link?.state === 'failed') return true;
   if (!link?.ready) return false;
-  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) >= 3) return true;
+  const refocusExit = () => link.mountain?.focus?.(...[0, 2].map(i => link.mouths[1].floorCenter[i]))?.catch?.(() => {});
+  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) >= 3) { if (pending.terrain) refocusExit(); return true; }
   const mountainSide = !(view.x >= BOUNDS.minX && view.x <= BOUNDS.maxX && view.z >= BOUNDS.minZ && view.z <= BOUNDS.maxZ) && !(bounds.containsPoint(new Vector3(view.x, 0, view.z)) && mouths.every(mouth => mouthDistance(view, mouth) <= .03));
   if (mountainSide && !pending.terrain) {
     pending.terrain = Promise.resolve(link.mountain?.focus?.(view.x, view.z)).catch(() => {}).then(() => { pending.terrainReady = true; });
     return false;
   }
   if (mountainSide && !pending.terrainReady) return false;
-  if (restoreCaveView(host, view) === 'pending' && mountainSide) link.mountain?.focus?.(...[0, 2].map(i => link.mouths[1].floorCenter[i]))?.catch?.(() => {});
+  if (restoreCaveView(host, view) === 'pending' && mountainSide) refocusExit();
   return true;
 }

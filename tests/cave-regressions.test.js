@@ -105,6 +105,12 @@ test('a mountain save beyond the first terrain window restores in place once its
       assert.deepEqual(focused.at(-1), [mouth.floorCenter[0], mouth.floorCenter[2]], 'Giving up streams the mountain entrance back in');
     }
   }
+  focused.length = 0; loaded = false; restoreCaveView(host, view);
+  const walked = { view, x: host.position.x, z: host.position.z };
+  assert.equal(resumeCaveView(host, walked), false);
+  host.position.set(walked.x + 5, 0, walked.z);
+  assert.equal(resumeCaveView(host, walked), true);
+  assert.deepEqual(focused.at(-1), [mouth.floorCenter[0], mouth.floorCenter[2]], 'Walking off mid-stream streams the mountain entrance back in');
 });
 
 test('forest saves still recover locally, while malformed or unavailable saves leave position alone', () => {
