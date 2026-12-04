@@ -4,6 +4,7 @@ import { loadCaveAssets, warmCaveAssets, attachCaveRoute } from './cave-assets.j
 import { CaveFloorIndex, FOREST_MOUTH, nearestRoute, placeMountain, mouthDistance } from './cave-space.js';
 import { XianxiaMountain, MOUNTAIN_ENTRANCE, MOUNTAIN_LIGHTING } from '../xianxia-mountain.js';
 import { BOUNDS, groundHeight, isWalkableGround } from '../data.js';
+import { TERRAIN } from '../ground-relief.js';
 import { createColliderIndex } from '../captured-collisions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPacer } from './cave-yield.js';
@@ -23,6 +24,9 @@ import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
+// Forest ground within this distance of the route is cut away between the mouths (openTerrain).
+const TERRAIN_CUT = 9;
+
 export class CaveLink {
   constructor(host) {
     this.host = host; this.ready = false; this.state = 'loading-cave';
@@ -226,6 +230,7 @@ export class CaveLink {
     const response = await fetch('/cave/mouth-fit.json');
     if (!response.ok) throw new Error('Missing scanned mouth profiles');
     this.fit = await response.json();
+    this.setShellFootprint(this.fit.volume);
     this.floorHandoff = this.fit.mouths[1].floorHandoff;
     this.dressing = new T.Group(); this.dressing.name = 'Scanned cave mouth outcrops';
     const { scene: forest } = await new GLTFLoader().loadAsync('/cave/mouth-forest.glb');
@@ -299,7 +304,7 @@ export class CaveLink {
       }
       if (x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z) {
         const near = nearestRoute(x, z, this.route);
-        if (near.distance < 9 && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
+        if (near.distance < TERRAIN_CUT && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
       }
       keep.push(...ids);
     }
@@ -330,10 +335,29 @@ export class CaveLink {
     }
     await cullForestInCave(h.habitat, this.forestDressing, this.transform.clone().invert(), this.fit.volume, data.mouths, this.frame);
   }
+  setShellFootprint(volume) {
+    this.footprint = volume.route.map((p, i) => ({
+      point: new T.Vector3(...p).applyMatrix4(this.transform),
+      side: new T.Vector3(...volume.side[i]).transformDirection(this.transform),
+      reach: Math.max(...volume.radius[i]) + volume.clearance + 1
+    }));
+  }
+  // Until the scanned profiles load, everything between the mouths stays sealed as cave.
+  insideShell(x, z) {
+    if (!this.footprint) return true;
+    let nearest = this.footprint[0], distance = Infinity;
+    for (const f of this.footprint) {
+      const d = (x - f.point.x) ** 2 + (z - f.point.z) ** 2;
+      if (d < distance) { distance = d; nearest = f; }
+    }
+    if (Math.abs((x - nearest.point.x) * nearest.side.x + (z - nearest.point.z) * nearest.side.z) <= nearest.reach) return true;
+    // Whole terrain triangles are cut by centroid, so their far corners reach up to a cell diagonal beyond the cut.
+    return nearestRoute(x, z, this.route).distance < TERRAIN_CUT + TERRAIN.step * Math.SQRT2 || this.floor?.heightAt(x, z) != null;
+  }
   regionAt(x, z) {
     const inCorridor = x >= this.bounds.min.x && x <= this.bounds.max.x && z >= this.bounds.min.z && z <= this.bounds.max.z;
     const point = { x, z }, forest = mouthDistance(point, this.mouths[0]), mountain = mouthDistance(point, this.mouths[1]);
-    if (inCorridor && forest <= .03 && mountain <= .03) return 'cave';
+    if (inCorridor && forest <= .03 && mountain <= .03 && this.insideShell(x, z)) return 'cave';
     if (mountain > -.03 && (!insideForest(x, z) || !isWalkableGround(x, z)) && this.mountain.groundHeight(x, z) != null) return 'mountain';
     if (!inCorridor) return 'forest';
     if (mountain > -.03 && this.mountain.groundHeight(x, z) != null) return 'mountain';

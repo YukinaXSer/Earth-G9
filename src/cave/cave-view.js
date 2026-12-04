@@ -17,10 +17,20 @@ export function restoreCaveView(host, view) {
   const linked = link?.ready && region !== 'forest' && link.canMove(view.x, view.z, view.x, view.z) === true;
   const insideForest = view.x >= BOUNDS.minX && view.x <= BOUNDS.maxX && view.z >= BOUNDS.minZ && view.z <= BOUNDS.maxZ;
   const insideCave = bounds.containsPoint(new Vector3(view.x, 0, view.z)) && mouths.every(mouth => mouthDistance(view, mouth) <= .03);
-  const fallback = !linked && (!insideForest || insideCave || region === 'mountain');
+  const forestSave = link?.ready && region === 'forest' && insideForest;
+  const fallback = !linked && !forestSave && (!insideForest || insideCave || region === 'mountain');
   const position = fallback ? CAVE_FOREST_MOUTH : view;
   host.position.set(position.x, 0, position.z); host.yaw = view.yaw; host.pitch = view.pitch;
   if (!linked) host.recoverPosition();
   link?.update(0, { teleported: true });
+  return fallback && !link?.ready ? 'pending' : true;
+}
+
+// A cave or mountain save restored before the cave streams in waits at the forest mouth; once support is ready it is restored, unless the player has walked off.
+export function resumeCaveView(host, pending) {
+  const link = host.worldLink;
+  if (!pending || link?.state === 'failed') return true;
+  if (!link?.ready) return false;
+  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) < 3) restoreCaveView(host, pending.view);
   return true;
 }
