@@ -37,8 +37,8 @@ export const CAVE_TRIPLANAR_GLSL = /* glsl */`
 vec3 caveSigns(vec3 n) { return step(vec3(0.0), n) * 2.0 - 1.0; }
 vec3 caveGranitePosition(vec3 p) { return p * 0.231 + vec3(7.13, -3.71, 11.29); }
 vec3 caveWeights(vec3 n) {
-  vec3 geometric = normalize(cross(dFdx(vCavePosition), dFdy(vCavePosition)));
-  vec3 w = pow(abs(n), vec3(2.0)) * pow(abs(geometric), vec3(4.0)) + 0.2 * pow(abs(geometric), vec3(8.0));
+  // Weighted by the smooth normal only: per-facet weights switch projection at every triangle edge and stair-step the scan.
+  vec3 w = pow(abs(n), vec3(8.0));
   return w / max(dot(w, vec3(1.0)), 0.0001);
 }
 vec3 caveSample(sampler2D map, vec3 p, vec3 n) {
@@ -146,7 +146,8 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         #ifdef USE_COLOR
           vec3 macroTint = clamp(vColor.rgb, vec3(0.3), vec3(0.85));
           macroTint = mix(macroTint, vec3(dot(macroTint, vec3(0.2126, 0.7152, 0.0722))), vCaveGranite);
-          diffuseColor.rgb *= mix(vec3(0.7), macroTint, 0.45);
+          // The mouth outcrops are scans enlarged many times, so their vertex tint lands in metre-wide blocks; keep it faint there.
+          diffuseColor.rgb *= mix(vec3(0.7), macroTint, 0.45 * (1.0 - 0.85 * vCaveWallOnly));
         #endif
         float caveGroundFade = caveGroundEnabled * caveFloor * smoothstep(caveRouteLength - 1.0, caveRouteLength, vCaveRoute * caveRouteLength);
         if (caveGroundFade > 0.0001) {
@@ -196,7 +197,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         // Past the mouth the rock is lit by light bounced off rock, not by the open sky, so the sky's tint fades out.
         vec3 caveLightColour = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
         vec3 caveBounced = diffuseColor.rgb * dot(caveLightColour, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.04, 1.0, 0.93);
-        outgoingLight = mix(outgoingLight, caveBounced, 0.85 * smoothstep(1.0, 5.0, caveDepth) * (1.0 - caveExterior) * (1.0 - vCaveWallOnly));
+        outgoingLight = mix(outgoingLight, caveBounced, 0.85 * smoothstep(0.0, 3.0, caveDepth) * (1.0 - caveExterior) * (1.0 - vCaveWallOnly));
         #include <opaque_fragment>
       `);
   };

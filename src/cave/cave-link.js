@@ -265,7 +265,7 @@ export class CaveLink {
   }
   addMouthLights() {
     this.spills = this.mouths.map((m, i) => {
-      const light = this.host.mouthLights[i]; light.color.set(i ? '#d5e0ed' : '#d5e5a3'); light.intensity = 35;
+      const light = this.host.mouthLights[i]; light.color.set(i ? '#d5e0ed' : '#eadcc2'); light.intensity = 35;
       light.position.fromArray(m.floorCenter).add(new T.Vector3(0, 2.5, 0)).addScaledVector(new T.Vector3(...m.outward), 1);
       light.target.position.fromArray(m.floorCenter).addScaledVector(new T.Vector3(...m.outward), -8); light.target.position.y += 1;
       return light;
