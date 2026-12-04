@@ -19,6 +19,7 @@ import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLow
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
 import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
+import { fillScanHoles } from './cave-scan-holes.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
@@ -232,6 +233,7 @@ export class CaveLink {
     forest.applyMatrix4(this.transform);
     forest.traverse(mesh => {
       if (!mesh.isMesh) return;
+      fillScanHoles(mesh.geometry);
       mesh.material.dispose(); mesh.material = this.assets.material; mesh.receiveShadow = true; mesh.castShadow = true;
       mesh.geometry.setAttribute('caveWallOnly', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1));
     });
