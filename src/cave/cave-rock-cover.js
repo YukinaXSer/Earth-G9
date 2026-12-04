@@ -97,34 +97,3 @@ export function createMountainFloorSeal(models, mouth, route, floorHeight, mater
   group.userData.maximumY = highest; group.userData.minimumFloorClearance = .08; group.add(...rocks);
   return group;
 }
-
-// One reused scanned rock, flipped and set into the mountain mouth's roof past the lip, so the roof shows real relief rather than one dark sheet.
-export function createMountainRoofRock(models, mouth, route, roofHeight, material, { inward = 6.8, across = 3.5, scale = 1.4, embed = .5 } = {}) {
-  if (!mouth?.floorCenter || !mouth?.outward || !Array.isArray(route) || route.length < 2 || typeof roofHeight !== 'function' || !material) throw new TypeError('Roof rock requires a mouth, route, roof and material');
-  const group = new Group(); group.name = 'Reused scanned mountain mouth roof rock'; group.userData.caveEnd = 1;
-  const source = models?.get('rock')?.[0];
-  if (!source) return group;
-  const forward = new Vector3(...mouth.outward), side = new Vector3(-forward.z, 0, forward.x);
-  const rock = source.clone(true);
-  rock.position.fromArray(mouth.floorCenter).addScaledVector(forward, -inward).addScaledVector(side, across);
-  const roof = roofHeight(rock.position.x, rock.position.z);
-  if (!Number.isFinite(roof)) return group;
-  rock.position.y = 0; rock.rotation.set(Math.PI, 0, 0); rock.scale.setScalar(scale); rock.updateMatrixWorld(true);
-  const box = new Box3().setFromObject(rock);
-  if (box.isEmpty()) return group;
-  rock.position.y = roof + embed - box.max.y; rock.updateMatrixWorld(true);
-  const routeLength = nearestRoute(route.at(-1)[0], route.at(-1)[2], route).along, point = new Vector3();
-  rock.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    mesh.geometry = mesh.geometry.clone(); mesh.material = material; mesh.castShadow = true; mesh.receiveShadow = true;
-    const count = mesh.geometry.attributes.position.count, station = new Float32Array(count);
-    for (let i = 0; i < count; i++) { point.fromBufferAttribute(mesh.geometry.attributes.position, i).applyMatrix4(mesh.matrixWorld); station[i] = Math.min(1, nearestRoute(point.x, point.z, route).along / routeLength); }
-    mesh.geometry.setAttribute('caveGranite', new BufferAttribute(new Float32Array(count).fill(1), 1));
-    mesh.geometry.setAttribute('caveRoute', new BufferAttribute(station, 1));
-    mesh.geometry.setAttribute('caveWallOnly', new BufferAttribute(new Float32Array(count).fill(1), 1));
-    mesh.geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3).fill(.4), 3));
-  });
-  group.userData.minimumY = new Box3().setFromObject(rock).min.y;
-  group.add(rock);
-  return group;
-}
