@@ -1,4 +1,5 @@
 import { Box3, BufferAttribute, Group, Line3, Ray, Vector3 } from 'three';
+import { nearestRoute } from './cave-space.js';
 
 export function rockRouteClearance(box, route) {
   const footprint = box.clone(); footprint.min.y = -1; footprint.max.y = 1;
@@ -44,8 +45,8 @@ export function createMountainRockCover(models, mouth, route, groundHeight, mate
   return group;
 }
 
-// Inward and sideways offsets from the mountain mouth, and scale: one wide rock under the floor seam, one near scanned size under the gap 3 m in.
-const FLOOR_SEALS = [[8, -2, 4], [3.1, 0, 1.6]];
+// Inward and sideways offsets from the mountain mouth, scale, and granite: one wide grey rock under the floor seam, one near scanned size under the pit 3 m in that takes the floor's gravel, tint and depth shading.
+const FLOOR_SEALS = [[8, -2, 4, 1, .58], [3.1, 1, 1.6, 0, .15]];
 
 export function createMountainFloorSeal(models, mouth, route, floorHeight, material) {
   if (!mouth?.floorCenter || !mouth?.outward || !Array.isArray(route) || route.length < 2 || typeof floorHeight !== 'function' || !material) throw new TypeError('Floor rock requires a mouth, route, floor and material');
@@ -53,34 +54,43 @@ export function createMountainFloorSeal(models, mouth, route, floorHeight, mater
   const source = models?.get('rock')?.[4];
   if (!source) return group;
   const forward = new Vector3(...mouth.outward), side = new Vector3(-forward.z, 0, forward.x), rocks = [];
-  const a = new Vector3(), b = new Vector3(), point = new Vector3();
+  const point = new Vector3();
   let highest = -Infinity;
-  for (const [inward, across, scale] of FLOOR_SEALS) {
+  const routeLength = nearestRoute(route.at(-1)[0], route.at(-1)[2], route).along;
+  for (const [inward, across, scale, granite, tint] of FLOOR_SEALS) {
     const rock = source.clone(true);
     rock.position.fromArray(mouth.floorCenter).addScaledVector(forward, -inward).addScaledVector(side, across);
     rock.position.y = 0; rock.rotation.set(0, 0, 0); rock.scale.setScalar(scale); rock.updateMatrixWorld(true);
     const box = new Box3().setFromObject(rock);
     if (box.isEmpty()) return group;
-    let top = mouth.floorCenter[1] - .12;
-    for (let i = 1; i < route.length; i++) {
-      a.fromArray(route[i - 1]); b.fromArray(route[i]);
-      const count = Math.ceil(a.distanceTo(b) / .2);
-      for (let j = 0; j <= count; j++) {
-        point.copy(a).lerp(b, count ? j / count : 0);
-        if (point.x < box.min.x - .7 || point.x > box.max.x + .7 || point.z < box.min.z - .7 || point.z > box.max.z + .7) continue;
+    // Raise each rock until a vertex meets the floor above it, less the clearance, so it fills the pit without breaking the surface.
+    let lift = mouth.floorCenter[1] - .12 - box.max.y;
+    let sampled = false;
+    rock.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
         const height = floorHeight(point.x, point.z);
-        if (!Number.isFinite(height)) return group;
-        top = Math.min(top, height - .08);
+        if (Number.isFinite(height)) { lift = Math.min(lift, height - .08 - point.y); sampled = true; }
       }
-    }
-    rock.position.y = top - box.max.y; highest = Math.max(highest, top);
+    });
+    if (!sampled) return group;
+    rock.position.y = lift; highest = Math.max(highest, box.max.y + lift);
+    rock.updateMatrixWorld(true);
     rock.traverse(mesh => {
       if (!mesh.isMesh) return;
       mesh.geometry = mesh.geometry.clone(); mesh.material = material; mesh.castShadow = true; mesh.receiveShadow = true;
       const count = mesh.geometry.attributes.position.count;
-      for (const name of ['caveGranite', 'caveRoute']) mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(count).fill(1), 1));
+      mesh.geometry.setAttribute('caveGranite', new BufferAttribute(new Float32Array(count).fill(granite), 1));
+      const station = new Float32Array(count).fill(1);
+      if (!granite) for (let i = 0; i < count; i++) {
+        point.fromBufferAttribute(mesh.geometry.attributes.position, i).applyMatrix4(mesh.matrixWorld);
+        station[i] = Math.min(1, nearestRoute(point.x, point.z, route).along / routeLength);
+      }
+      mesh.geometry.setAttribute('caveRoute', new BufferAttribute(station, 1));
       mesh.geometry.setAttribute('caveWallOnly', new BufferAttribute(new Float32Array(count), 1));
-      mesh.geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3).fill(.58), 3));
+      mesh.geometry.setAttribute('color', new BufferAttribute(new Float32Array(count * 3).fill(tint), 3));
     });
     rocks.push(rock);
   }
