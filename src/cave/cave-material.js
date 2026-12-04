@@ -191,7 +191,8 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         caveOcclusion = mix(caveOcclusion, 1.0, vCaveWallOnly);
         // From outside, the shell's outer face is sunlit rock, not the shaded interior.
         float caveExterior = gl_FrontFacing ? 0.0 : (1.0 - step(0.5, caveViewerDepth)) * (1.0 - vCaveWallOnly);
-        float caveInteriorLight = min(1.0, caveOcclusion / max(0.25, caveViewerBrightness)) * vCaveShade;
+        // The entrance scan's baked shade under its lip is kept as shading, never as a black cut-out.
+        float caveInteriorLight = min(1.0, caveOcclusion / max(0.25, caveViewerBrightness)) * max(vCaveShade, 0.45);
         // Daylight fades past the viewer until their eyes adapt deeper in, but the tunnel ahead never drops to black.
         float caveReach = mix(0.4, 1.0, exp(-max(0.0, caveDepth - caveViewerDepth - 4.0) / 8.0));
         // Seen from outside, the hollow darkens within a few metres of the lip so the mouth reads as a way in rather than a lit wall.
