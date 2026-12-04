@@ -140,7 +140,8 @@ test('material injects world-metre triplanar colour, roughness and signed whiteo
   assert.match(shader.fragmentShader, /mix\(graniteFine, graniteMacro, 0.62 \* vCaveGranite\)/);
   assert.match(shader.fragmentShader, /caveSample\(caveRough2, caveGranitePosition\(caveP\), caveN\)/);
   assert.match(shader.fragmentShader, /caveMappedNormal\(caveNormal2, caveGranitePosition\(caveP\), caveN\)/);
-  assert.match(shader.fragmentShader, /caveOcclusion = mix\(caveOcclusion, 1.0, vCaveWallOnly\)/);
+  assert.match(shader.fragmentShader, /caveOcclusion = mix\(caveOcclusion, 1.0, vCaveWallOnly \* \(1.0 - caveRoof\)\)/);
+  assert.match(shader.fragmentShader, /caveRoof = gl_FrontFacing \? 0.0 : smoothstep/, 'only the mouth scans\' undersides darken with depth');
   assert.match(shader.fragmentShader, /1.0 - vCaveWallOnly/);
   assert.match(shader.fragmentShader, /caveFloor = .*gl_FrontFacing \? 1.0 : 0.0/, 'exposed roof backs must not receive gravel-floor material');
   assert.deepEqual(material.defaultAttributeValues.caveWallOnly, [0]);

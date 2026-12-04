@@ -188,7 +188,9 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
       .replace('#include <opaque_fragment>', /* glsl */`
         float caveDepth = min(vCaveRoute, 1.0 - vCaveRoute) * caveRouteLength;
         float caveOcclusion = caveDepth < 4.0 ? 1.0 - 0.5 * max(0.0, caveDepth) / 4.0 : 0.5 - 0.17 * clamp((caveDepth - 4.0) / 6.0, 0.0, 1.0);
-        caveOcclusion = mix(caveOcclusion, 1.0, vCaveWallOnly);
+        // A mouth scan's underside past the lip is the hollow's roof, so it darkens with depth like the cave rather than holding one flat level.
+        float caveRoof = gl_FrontFacing ? 0.0 : smoothstep(1.0, 4.0, caveDepth);
+        caveOcclusion = mix(caveOcclusion, 1.0, vCaveWallOnly * (1.0 - caveRoof));
         // From outside, the shell's outer face is sunlit rock, not the shaded interior.
         float caveExterior = gl_FrontFacing ? 0.0 : (1.0 - step(0.5, caveViewerDepth)) * (1.0 - vCaveWallOnly);
         // The entrance scan's baked shade under its lip is kept as shading, never as a black cut-out.
