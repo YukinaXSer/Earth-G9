@@ -56,6 +56,7 @@ export class CaveLink {
         } catch (error) { console.warn('Low-tier forest geometry unavailable:', error); }
       }
       this.assets = await loadCaveAssets({ renderer: host.renderer, data });
+      this.mouths.forEach((mouth, i) => this.assets.material.userData.mouthOutward?.value[i].fromArray(mouth.outward));
       if (host.lowDetail) useLowTextureFiltering(this.assets.textures);
       this.assets.root.updateMatrixWorld(true);
       const mesh = this.assets.root.getObjectByProperty('isMesh', true);
