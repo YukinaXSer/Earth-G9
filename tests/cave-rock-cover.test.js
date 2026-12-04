@@ -78,10 +78,10 @@ test('visual cover attaches after collision construction without entering collid
   assert.doesNotMatch(source.slice(start, end), /dressingIndex|floor\.cells|colliders/);
 });
 
-test('the single buried floor rock stays below the entire route footprint without changing its source', () => {
+test('the buried floor rocks stay below the entire route footprint without changing its source', () => {
   const source = variants[4].children[0], positions = source.geometry.attributes.position.array.slice();
   const cover = createMountainFloorSeal(models, link.mouths[1], link.route, () => -.3, material);
-  assert.equal(cover.children.length, 1); cover.updateMatrixWorld(true);
+  assert.equal(cover.children.length, 2); cover.updateMatrixWorld(true);
   assert.ok(new T.Box3().setFromObject(cover).max.y <= -.38 + 1e-6);
   assert.deepEqual(source.geometry.attributes.position.array, positions);
   assert.equal(source.geometry.attributes.caveGranite, undefined);
