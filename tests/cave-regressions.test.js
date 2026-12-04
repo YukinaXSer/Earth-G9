@@ -134,4 +134,6 @@ test('rainforest beside the forest mouth stays walkable once the scanned shell i
   for (const i of [5, 30, 100, 180]) assert.equal(link.regionAt(link.route[i][0], link.route[i][2]), 'cave');
   const mouth = link.mouths[0], inward = new T.Vector3(...mouth.floorCenter).addScaledVector(new T.Vector3(...mouth.outward), -3);
   assert.equal(link.regionAt(inward.x, inward.z), 'cave');
+  const cutEdge = new T.Vector3(...link.route[20]).add(new T.Vector3(link.route[21][2] - link.route[19][2], 0, link.route[19][0] - link.route[21][0]).normalize().multiplyScalar(10));
+  assert.equal(link.regionAt(cutEdge.x, cutEdge.z), 'cave', 'Ground cut away beside the route is never forest');
 });

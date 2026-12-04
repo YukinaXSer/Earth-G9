@@ -4,6 +4,7 @@ import { loadCaveAssets, warmCaveAssets, attachCaveRoute } from './cave-assets.j
 import { CaveFloorIndex, FOREST_MOUTH, nearestRoute, placeMountain, mouthDistance } from './cave-space.js';
 import { XianxiaMountain, MOUNTAIN_ENTRANCE, MOUNTAIN_LIGHTING } from '../xianxia-mountain.js';
 import { BOUNDS, groundHeight, isWalkableGround } from '../data.js';
+import { TERRAIN } from '../ground-relief.js';
 import { createColliderIndex } from '../captured-collisions.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPacer } from './cave-yield.js';
@@ -23,6 +24,9 @@ import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
+// Forest ground within this distance of the route is cut away between the mouths (openTerrain).
+const TERRAIN_CUT = 9;
+
 export class CaveLink {
   constructor(host) {
     this.host = host; this.ready = false; this.state = 'loading-cave';
@@ -300,7 +304,7 @@ export class CaveLink {
       }
       if (x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z) {
         const near = nearestRoute(x, z, this.route);
-        if (near.distance < 9 && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
+        if (near.distance < TERRAIN_CUT && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
       }
       keep.push(...ids);
     }
@@ -346,7 +350,9 @@ export class CaveLink {
       const d = (x - f.point.x) ** 2 + (z - f.point.z) ** 2;
       if (d < distance) { distance = d; nearest = f; }
     }
-    return Math.abs((x - nearest.point.x) * nearest.side.x + (z - nearest.point.z) * nearest.side.z) <= nearest.reach || this.floor?.heightAt(x, z) != null;
+    if (Math.abs((x - nearest.point.x) * nearest.side.x + (z - nearest.point.z) * nearest.side.z) <= nearest.reach) return true;
+    // Whole terrain triangles are cut by centroid, so their far corners reach up to a cell diagonal beyond the cut.
+    return nearestRoute(x, z, this.route).distance < TERRAIN_CUT + TERRAIN.step * Math.SQRT2 || this.floor?.heightAt(x, z) != null;
   }
   regionAt(x, z) {
     const inCorridor = x >= this.bounds.min.x && x <= this.bounds.max.x && z >= this.bounds.min.z && z <= this.bounds.max.z;
