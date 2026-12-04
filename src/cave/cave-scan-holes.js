@@ -3,8 +3,15 @@ import { BufferAttribute, Matrix4, Vector3 } from 'three';
 // Closes the scan's own small holes with a fan from each hole's centre, so the dark tunnel never shows through a lit rock face.
 // Sizes are measured in the space `matrix` maps to, since glTF scans often store quantized positions in a unit box.
 export function fillScanHoles(geometry, maxPerimeter = 3, matrix = new Matrix4()) {
+  if (!geometry.index || !geometry.attributes.position) return 0;
+  // glTF scans often interleave their attributes; the fill works on plain arrays it can extend.
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    if (!attribute.isInterleavedBufferAttribute) continue;
+    const { array, stride } = attribute.data, size = attribute.itemSize, plain = new array.constructor(attribute.count * size);
+    for (let i = 0; i < attribute.count; i++) for (let c = 0; c < size; c++) plain[i * size + c] = array[i * stride + attribute.offset + c];
+    geometry.setAttribute(name, new BufferAttribute(plain, size, attribute.normalized));
+  }
   const index = geometry.index, position = geometry.attributes.position;
-  if (!index || !position) return 0;
   const world = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix));
   const weld = new Int32Array(position.count), keys = new Map();
   for (let i = 0; i < position.count; i++) {

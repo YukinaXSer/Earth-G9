@@ -22,6 +22,14 @@ test('small scan holes are closed with matching winding while large open borders
   assert.ok(Math.abs(Math.hypot(normals.getX(last), normals.getY(last), normals.getZ(last)) - 1) < 1e-6);
   const scaled = new T.BoxGeometry(.5, .5, .5); scaled.setIndex([...scaled.index.array].slice(6));
   assert.equal(fillScanHoles(scaled, 3, new T.Matrix4().makeScale(10, 10, 10)), 0);
+  const packed = new T.BoxGeometry(.5, .5, .5); packed.setIndex([...packed.index.array].slice(6));
+  const source = packed.attributes.position, data = new T.InterleavedBuffer(new Float32Array(source.count * 4), 4);
+  for (let i = 0; i < source.count; i++) data.array.set([source.getX(i), source.getY(i), source.getZ(i)], i * 4);
+  packed.setAttribute('position', new T.InterleavedBufferAttribute(data, 3, 0));
+  const corners = Array.from({ length: source.count }, (_, i) => new T.Vector3().fromBufferAttribute(source, i).toArray());
+  assert.equal(fillScanHoles(packed), 1);
+  corners.forEach((corner, i) => assert.deepEqual(new T.Vector3().fromBufferAttribute(packed.attributes.position, i).toArray(), corner));
+  assert.ok(new T.Vector3().fromBufferAttribute(packed.attributes.position, source.count).length() < .5);
   const plane = new T.PlaneGeometry(10, 10, 4, 4), before = plane.index.count;
   assert.equal(fillScanHoles(plane), 0);
   assert.equal(plane.index.count, before);
