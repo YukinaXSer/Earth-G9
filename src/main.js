@@ -168,7 +168,10 @@ function updatePosition(position) {
   lastPosition = position;
   updateTrailGuide();
   updateSoundscape();
-  if (pendingCaveView && caveView.resumeCaveView(world, pendingCaveView)) pendingCaveView = null;
+  if (pendingCaveView && caveView.resumeCaveView(world, pendingCaveView)) {
+    pendingCaveView = null;
+    lastPosition = position = { ...position, x: world.position.x, z: world.position.z, yaw: world.yaw, pitch: world.pitch };
+  }
   if (entered && !pendingCaveView && performance.now() - lastViewSave > 1000) {
     saveView(storage, { x: position.x, z: position.z, yaw: position.yaw, pitch: position.pitch }); lastViewSave = performance.now();
   }
