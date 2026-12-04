@@ -297,7 +297,7 @@ export class CaveLink {
     const sunk = g.getAttribute('position');
     for (const k of new Set(tuck)) {
       const floor = this.floor.heightAt(sunk.getX(k), sunk.getZ(k));
-      if (floor != null) sunk.setY(k, Math.min(sunk.getY(k), floor - .05));
+      if (floor != null) sunk.setY(k, Math.min(sunk.getY(k), floor - .1));
     }
     g.setIndex(keep);
     clipForestSurface(g, this.route, this.mouths);
