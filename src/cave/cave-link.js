@@ -231,9 +231,10 @@ export class CaveLink {
     const { scene: forest } = await new GLTFLoader().loadAsync('/cave/mouth-forest.glb');
     attachCaveRoute(forest, data.route);
     forest.applyMatrix4(this.transform);
+    forest.updateMatrixWorld(true);
     forest.traverse(mesh => {
       if (!mesh.isMesh) return;
-      fillScanHoles(mesh.geometry);
+      fillScanHoles(mesh.geometry, 3, mesh.matrixWorld);
       mesh.material.dispose(); mesh.material = this.assets.material; mesh.receiveShadow = true; mesh.castShadow = true;
       mesh.geometry.setAttribute('caveWallOnly', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1));
     });

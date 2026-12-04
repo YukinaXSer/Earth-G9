@@ -1,12 +1,14 @@
-import { BufferAttribute } from 'three';
+import { BufferAttribute, Matrix4, Vector3 } from 'three';
 
 // Closes the scan's own small holes with a fan from each hole's centre, so the dark tunnel never shows through a lit rock face.
-export function fillScanHoles(geometry, maxPerimeter = 3) {
+// Sizes are measured in the space `matrix` maps to, since glTF scans often store quantized positions in a unit box.
+export function fillScanHoles(geometry, maxPerimeter = 3, matrix = new Matrix4()) {
   const index = geometry.index, position = geometry.attributes.position;
   if (!index || !position) return 0;
+  const world = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix));
   const weld = new Int32Array(position.count), keys = new Map();
   for (let i = 0; i < position.count; i++) {
-    const key = `${Math.round(position.getX(i) * 500)},${Math.round(position.getY(i) * 500)},${Math.round(position.getZ(i) * 500)}`;
+    const key = `${Math.round(world[i].x * 500)},${Math.round(world[i].y * 500)},${Math.round(world[i].z * 500)}`;
     if (!keys.has(key)) keys.set(key, keys.size);
     weld[i] = keys.get(key);
   }
@@ -27,7 +29,7 @@ export function fillScanHoles(geometry, maxPerimeter = 3) {
     const hole = [start]; seen.add(start);
     for (let k = 0; k < hole.length; k++) for (const end of hole[k]) for (const next of links.get(weld[end])) if (!seen.has(next)) { seen.add(next); hole.push(next); }
     let perimeter = 0;
-    for (const [a, b] of hole) perimeter += Math.hypot(position.getX(a) - position.getX(b), position.getY(a) - position.getY(b), position.getZ(a) - position.getZ(b));
+    for (const [a, b] of hole) perimeter += world[a].distanceTo(world[b]);
     if (hole.length >= 3 && perimeter <= maxPerimeter) holes.push(hole);
   }
   if (!holes.length) return 0;
