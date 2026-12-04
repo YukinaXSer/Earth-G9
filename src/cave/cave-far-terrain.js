@@ -35,7 +35,7 @@ export function measureCaveVoid(uniforms, { route, length, pointAt, floorAt, cas
   return count;
 }
 
-export const CREVICE_MARGIN = 12;
+export const CREVICE_MARGIN = 16;
 
 export function inCaveCrevice(uniforms, x, z) {
   const b = uniforms.caveVoidBounds.value;
