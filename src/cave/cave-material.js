@@ -195,8 +195,8 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         float caveInteriorLight = min(1.0, caveOcclusion / max(0.25, caveViewerBrightness)) * max(vCaveShade, 0.45);
         // Daylight fades past the viewer until their eyes adapt deeper in, but the tunnel ahead never drops to black.
         float caveReach = mix(0.4, 1.0, exp(-max(0.0, caveDepth - caveViewerDepth - 4.0) / 8.0));
-        // Seen from outside, the hollow darkens within a few metres of the lip so the mouth reads as a way in rather than a lit wall.
-        caveReach = mix(mix(0.1, 1.0, exp(-max(0.0, caveDepth - 1.0) / 2.5)), caveReach, smoothstep(0.0, 3.0, caveViewerDepth));
+        // Seen from outside, the hollow dims with depth so the mouth reads as a way in, yet its rock stays visible rather than a black cut-out.
+        caveReach = mix(mix(0.35, 1.0, exp(-max(0.0, caveDepth - 1.0) / 4.0)), caveReach, smoothstep(0.0, 3.0, caveViewerDepth));
         caveInteriorLight *= mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
         outgoingLight *= mix(caveInteriorLight, 1.0, caveExterior);
         // Past the mouth the rock is lit by light bounced off rock, not by the open sky, so the sky's tint fades out.
