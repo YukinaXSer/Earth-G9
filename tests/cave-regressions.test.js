@@ -131,6 +131,9 @@ test('rainforest beside the forest mouth stays walkable once the scanned shell i
   link.setShellFootprint(fit.volume); link.caveAttached = true;
   assert.equal(link.regionAt(...to), 'forest');
   assert.equal(link.canMove(...from, ...to), null);
+  const host = link.host, save = { x: to[0], z: to[1], yaw: .3, pitch: 0 };
+  assert.equal(restoreCaveView(host, save), true);
+  assert.deepEqual([host.position.x, host.position.z], to, 'A rainforest save beside the mouth restores in place');
   for (const i of [5, 30, 100, 180]) assert.equal(link.regionAt(link.route[i][0], link.route[i][2]), 'cave');
   const mouth = link.mouths[0], inward = new T.Vector3(...mouth.floorCenter).addScaledVector(new T.Vector3(...mouth.outward), -3);
   assert.equal(link.regionAt(inward.x, inward.z), 'cave');

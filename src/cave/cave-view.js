@@ -17,7 +17,8 @@ export function restoreCaveView(host, view) {
   const linked = link?.ready && region !== 'forest' && link.canMove(view.x, view.z, view.x, view.z) === true;
   const insideForest = view.x >= BOUNDS.minX && view.x <= BOUNDS.maxX && view.z >= BOUNDS.minZ && view.z <= BOUNDS.maxZ;
   const insideCave = bounds.containsPoint(new Vector3(view.x, 0, view.z)) && mouths.every(mouth => mouthDistance(view, mouth) <= .03);
-  const fallback = !linked && (!insideForest || insideCave || region === 'mountain');
+  const forestSave = link?.ready && region === 'forest' && insideForest;
+  const fallback = !linked && !forestSave && (!insideForest || insideCave || region === 'mountain');
   const position = fallback ? CAVE_FOREST_MOUTH : view;
   host.position.set(position.x, 0, position.z); host.yaw = view.yaw; host.pitch = view.pitch;
   if (!linked) host.recoverPosition();
