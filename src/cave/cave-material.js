@@ -139,7 +139,9 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
           caveAlbedo += graniteFine * caveMix.z;
         }
         if (caveMix.w > 0.0001) caveAlbedo += caveSample(caveColor3, caveP, caveN) * caveMix.w;
-        caveAlbedo = mix(caveAlbedo, vec3(dot(caveAlbedo, vec3(0.2126, 0.7152, 0.0722))), vCaveGranite);
+        // The last metres of tunnel take on the grey of the mountain cliff they open into.
+        float caveGrey = max(vCaveGranite, smoothstep(0.86, 0.99, vCaveRoute) * (1.0 - caveFloor));
+        caveAlbedo = mix(caveAlbedo, vec3(dot(caveAlbedo, vec3(0.2126, 0.7152, 0.0722))), caveGrey);
         diffuseColor.rgb *= caveAlbedo;
       `)
       .replace('#include <color_fragment>', /* glsl */`
@@ -193,7 +195,7 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         // Daylight fades past the viewer until their eyes adapt deeper in, but the tunnel ahead never drops to black.
         float caveReach = mix(0.4, 1.0, exp(-max(0.0, caveDepth - caveViewerDepth - 4.0) / 8.0));
         // Seen from outside, the hollow darkens within a few metres of the lip so the mouth reads as a way in rather than a lit wall.
-        caveReach = mix(mix(0.15, 1.0, exp(-max(0.0, caveDepth - 2.0) / 4.0)), caveReach, smoothstep(0.0, 3.0, caveViewerDepth));
+        caveReach = mix(mix(0.1, 1.0, exp(-max(0.0, caveDepth - 1.0) / 2.5)), caveReach, smoothstep(0.0, 3.0, caveViewerDepth));
         caveInteriorLight *= mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
         outgoingLight *= mix(caveInteriorLight, 1.0, caveExterior);
         // Past the mouth the rock is lit by light bounced off rock, not by the open sky, so the sky's tint fades out.

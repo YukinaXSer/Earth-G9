@@ -181,6 +181,7 @@ function updatePosition(position) {
   const mountainRegion = world?.worldLink?.world === '青岚境';
   $('#region-world').textContent = mountainRegion ? '青岚境' : '原生雨林';
   $('#nav-world').firstChild.textContent = mountainRegion ? '青岚境 ' : '雨林之境 ';
+  $('.world-status').textContent = mountainRegion ? '仙山秘境 · 自由探索' : '原生世界 · 自由探索';
   const points = [
     ...SPECIES.map(s => ({ ...s, kind: 'species' })),
     ...PLANT_SITES.filter(s => !progress.planted.includes(s.id)).map(s => ({ ...s, kind: 'plant' })),
