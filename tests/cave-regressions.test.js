@@ -5,7 +5,7 @@ import * as T from 'three';
 import { CaveLink } from '../src/cave/cave-link.js';
 import { Rainforest } from '../src/world.js';
 import { START, CAVE_FOREST_MOUTH, loadView, saveView } from '../src/data.js';
-import { restoreCaveView } from '../src/cave/cave-view.js';
+import { restoreCaveView, resumeCaveView } from '../src/cave/cave-view.js';
 import { decodeMountainGeometry } from '../src/xianxia-mountain-geometry.js';
 import { gradeCaptureApproach } from '../src/xianxia-near.js';
 import { createFloorIndex } from '../src/xianxia-world.js';
@@ -56,16 +56,23 @@ test('saved linked positions retain coordinates and restore exactly only when su
     const view = loadView(storage, { preservePosition: true });
     assert.deepEqual(view, original);
     host.worldLink = null;
-    assert.equal(restoreCaveView(host, view), true);
+    assert.equal(restoreCaveView(host, view), 'pending');
     assert.deepEqual([host.position.x, host.position.z], [CAVE_FOREST_MOUTH.x, CAVE_FOREST_MOUTH.z]);
     assert.equal(host.yaw, original.yaw); assert.equal(host.pitch, original.pitch);
     host.worldLink = link; link.ready = false;
     link.regionAt = (x, z) => x === view.x && z === view.z ? region : 'forest';
     link.canMove = () => true;
-    restoreCaveView(host, view);
+    assert.equal(restoreCaveView(host, view), 'pending', 'Background loading must not discard the save');
     assert.deepEqual([host.position.x, host.position.z], [CAVE_FOREST_MOUTH.x, CAVE_FOREST_MOUTH.z]);
+    const pending = { view, x: host.position.x, z: host.position.z };
+    assert.equal(resumeCaveView(host, pending), false);
     link.ready = true;
-    restoreCaveView(host, view);
+    assert.equal(resumeCaveView(host, pending), true);
+    assert.deepEqual([host.position.x, host.position.z], [original.x, original.z]);
+    host.position.set(pending.x + 5, 0, pending.z);
+    assert.equal(resumeCaveView(host, pending), true);
+    assert.deepEqual([host.position.x, host.position.z], [pending.x + 5, pending.z], 'A player who walked off is not pulled back');
+    assert.equal(restoreCaveView(host, view), true);
     assert.deepEqual([host.position.x, host.position.z], [original.x, original.z]);
     if (region === 'mountain') { assert.equal(link.mountain.group.visible, true); assert.equal(host.ground.visible, true); }
     link.canMove = () => false;
@@ -115,4 +122,16 @@ test('supported mountain paths outside the cave bounds delegate movement to the 
   assert.equal(link.canMove(to.x, to.z, 1e6, 1e6), false);
   assert.equal(link.regionAt(START.x, START.z), 'forest');
   assert.equal(host.worldLink, link);
+});
+
+test('rainforest beside the forest mouth stays walkable once the scanned shell is known', () => {
+  const { link } = fixture(), fit = JSON.parse(readFileSync(new URL('../public/cave/mouth-fit.json', import.meta.url)));
+  const from = [48.74614286098402, -263.7210833449198], to = [48.84841707835463, -263.89295534514446];
+  assert.equal(link.regionAt(...to), 'cave', 'Sealed until the profiles load');
+  link.setShellFootprint(fit.volume); link.caveAttached = true;
+  assert.equal(link.regionAt(...to), 'forest');
+  assert.equal(link.canMove(...from, ...to), null);
+  for (const i of [5, 30, 100, 180]) assert.equal(link.regionAt(link.route[i][0], link.route[i][2]), 'cave');
+  const mouth = link.mouths[0], inward = new T.Vector3(...mouth.floorCenter).addScaledVector(new T.Vector3(...mouth.outward), -3);
+  assert.equal(link.regionAt(inward.x, inward.z), 'cave');
 });

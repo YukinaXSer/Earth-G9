@@ -22,5 +22,14 @@ export function restoreCaveView(host, view) {
   host.position.set(position.x, 0, position.z); host.yaw = view.yaw; host.pitch = view.pitch;
   if (!linked) host.recoverPosition();
   link?.update(0, { teleported: true });
+  return fallback && !link?.ready ? 'pending' : true;
+}
+
+// A cave or mountain save restored before the cave streams in waits at the forest mouth; once support is ready it is restored, unless the player has walked off.
+export function resumeCaveView(host, pending) {
+  const link = host.worldLink;
+  if (!pending || link?.state === 'failed') return true;
+  if (!link?.ready) return false;
+  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) < 3) restoreCaveView(host, pending.view);
   return true;
 }

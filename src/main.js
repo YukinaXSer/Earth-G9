@@ -101,7 +101,7 @@ try { storage = window.localStorage; } catch { storage = { getItem: () => null, 
 let progress = loadProgress(storage);
 let savedView = loadView(storage, { preservePosition: true }), lastViewSave = 0, entering = false;
 const settings = loadSettings(storage);
-let world, entered = false, currentPoint = null, modalType = null, previousFocus = null, toastTimer, audioContext, birdTimer, navigationTarget = null;
+let world, entered = false, caveView = null, pendingCaveView = null, currentPoint = null, modalType = null, previousFocus = null, toastTimer, audioContext, birdTimer, navigationTarget = null;
 let riverGain, rainGain;
 let lastPosition = { ...START, yaw: 0 };
 const $ = selector => document.querySelector(selector);
@@ -136,8 +136,8 @@ async function enterWorld() {
   entering = true;
   if (!entered && savedView) {
     try {
-      const { restoreCaveView } = await import('./cave/cave-view.js');
-      restoreCaveView(world, savedView);
+      caveView = await import('./cave/cave-view.js');
+      if (caveView.restoreCaveView(world, savedView) === 'pending') pendingCaveView = { view: savedView, x: world.position.x, z: world.position.z };
     } catch {
       world.position.set(CAVE_FOREST_MOUTH.x, 0, CAVE_FOREST_MOUTH.z);
       world.yaw = savedView.yaw; world.pitch = savedView.pitch; world.recoverPosition();
@@ -168,7 +168,8 @@ function updatePosition(position) {
   lastPosition = position;
   updateTrailGuide();
   updateSoundscape();
-  if (entered && performance.now() - lastViewSave > 1000) {
+  if (pendingCaveView && caveView.resumeCaveView(world, pendingCaveView)) pendingCaveView = null;
+  if (entered && !pendingCaveView && performance.now() - lastViewSave > 1000) {
     saveView(storage, { x: position.x, z: position.z, yaw: position.yaw, pitch: position.pitch }); lastViewSave = performance.now();
   }
   $('#coordinates').textContent = formatCoordinates(position);
@@ -385,7 +386,7 @@ app.addEventListener('click', event => {
   if (button.dataset.travel) {
     navigationTarget = null;
     const point = [...SPECIES, ...PLANT_SITES].find(s => s.id === button.dataset.travel);
-    if (!entered) { savedView = null; enterWorld(); } world.travelTo(point); closeModal(); toast(`已来到${point.name}附近，向前走几步即可互动。`); return;
+    if (!entered) { savedView = null; enterWorld(); } pendingCaveView = null; world.travelTo(point); closeModal(); toast(`已来到${point.name}附近，向前走几步即可互动。`); return;
   }
   switch (button.id) {
     case 'toggle-mission': {
@@ -416,7 +417,7 @@ app.addEventListener('click', event => {
     case 'pause-map': openModal('map'); break;
     case 'return-start': navigationTarget = null; world.resetPosition(); closeModal(); toast('已回到溪谷入口。'); break;
     case 'reset-progress': openModal('reset'); break;
-    case 'confirm-reset': navigationTarget = null; savedView = null; saveView(storage, null); progress = { discovered: [], planted: [] }; commitProgress(); world.resetPosition(); closeModal(); toast('全新的一页，写给这片雨林。'); break;
+    case 'confirm-reset': navigationTarget = null; savedView = null; pendingCaveView = null; saveView(storage, null); progress = { discovered: [], planted: [] }; commitProgress(); world.resetPosition(); closeModal(); toast('全新的一页，写给这片雨林。'); break;
   }
 });
 
@@ -449,7 +450,7 @@ function moveJoystick(event) {
 joystick.addEventListener('pointerdown', event => { joystick.setPointerCapture(event.pointerId); moveJoystick(event); });
 joystick.addEventListener('pointermove', event => { if (joystick.hasPointerCapture(event.pointerId)) moveJoystick(event); });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(name, () => { if (world) world.touchMove = null; $('#joystick-knob').style.transform = ''; });
-window.addEventListener('pagehide', () => { if (entered) saveView(storage, { x: lastPosition.x, z: lastPosition.z, yaw: lastPosition.yaw, pitch: lastPosition.pitch }); audioContext?.suspend(); });
+window.addEventListener('pagehide', () => { if (entered && !pendingCaveView) saveView(storage, { x: lastPosition.x, z: lastPosition.z, yaw: lastPosition.yaw, pitch: lastPosition.pitch }); audioContext?.suspend(); });
 
 syncProgress();
 syncAudio();

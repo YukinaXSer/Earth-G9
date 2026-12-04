@@ -226,6 +226,7 @@ export class CaveLink {
     const response = await fetch('/cave/mouth-fit.json');
     if (!response.ok) throw new Error('Missing scanned mouth profiles');
     this.fit = await response.json();
+    this.setShellFootprint(this.fit.volume);
     this.floorHandoff = this.fit.mouths[1].floorHandoff;
     this.dressing = new T.Group(); this.dressing.name = 'Scanned cave mouth outcrops';
     const { scene: forest } = await new GLTFLoader().loadAsync('/cave/mouth-forest.glb');
@@ -330,10 +331,27 @@ export class CaveLink {
     }
     await cullForestInCave(h.habitat, this.forestDressing, this.transform.clone().invert(), this.fit.volume, data.mouths, this.frame);
   }
+  setShellFootprint(volume) {
+    this.footprint = volume.route.map((p, i) => ({
+      point: new T.Vector3(...p).applyMatrix4(this.transform),
+      side: new T.Vector3(...volume.side[i]).transformDirection(this.transform),
+      reach: Math.max(...volume.radius[i]) + volume.clearance + 1
+    }));
+  }
+  // Until the scanned profiles load, everything between the mouths stays sealed as cave.
+  insideShell(x, z) {
+    if (!this.footprint) return true;
+    let nearest = this.footprint[0], distance = Infinity;
+    for (const f of this.footprint) {
+      const d = (x - f.point.x) ** 2 + (z - f.point.z) ** 2;
+      if (d < distance) { distance = d; nearest = f; }
+    }
+    return Math.abs((x - nearest.point.x) * nearest.side.x + (z - nearest.point.z) * nearest.side.z) <= nearest.reach || this.floor?.heightAt(x, z) != null;
+  }
   regionAt(x, z) {
     const inCorridor = x >= this.bounds.min.x && x <= this.bounds.max.x && z >= this.bounds.min.z && z <= this.bounds.max.z;
     const point = { x, z }, forest = mouthDistance(point, this.mouths[0]), mountain = mouthDistance(point, this.mouths[1]);
-    if (inCorridor && forest <= .03 && mountain <= .03) return 'cave';
+    if (inCorridor && forest <= .03 && mountain <= .03 && this.insideShell(x, z)) return 'cave';
     if (mountain > -.03 && (!insideForest(x, z) || !isWalkableGround(x, z)) && this.mountain.groundHeight(x, z) != null) return 'mountain';
     if (!inCorridor) return 'forest';
     if (mountain > -.03 && this.mountain.groundHeight(x, z) != null) return 'mountain';
