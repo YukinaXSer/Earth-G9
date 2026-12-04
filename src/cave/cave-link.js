@@ -277,8 +277,7 @@ export class CaveLink {
       // Daylight through a mouth lights its first few metres, not the far wall, so the opening reads as a way in.
       light.distance = 14; light.decay = 2;
       light.position.fromArray(m.floorCenter).add(new T.Vector3(0, 2.5, 0)).addScaledVector(new T.Vector3(...m.outward), 1);
-      // The mountain mouth's first metres are roofed only by its own scan, so its light also reaches that roof rather than the floor alone.
-      light.target.position.fromArray(m.floorCenter).addScaledVector(new T.Vector3(...m.outward), -8); light.target.position.y += i ? 4 : 1;
+      light.target.position.fromArray(m.floorCenter).addScaledVector(new T.Vector3(...m.outward), -8); light.target.position.y += 1;
       return light;
     });
   }
