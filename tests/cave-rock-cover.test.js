@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMountainFloorSeal, createMountainRockCover, rockRouteClearance } from '../src/cave/cave-rock-cover.js';
+import { createMountainFloorSeal, createMountainRockCover, createMountainRoofRock, rockRouteClearance } from '../src/cave/cave-rock-cover.js';
 import { CaveLink } from '../src/cave/cave-link.js';
 import { loadProductionMountain } from './production-mountain-fixture.js';
 import data from '../src/cave/cave-data.json' with { type: 'json' };
@@ -91,4 +91,14 @@ test('the buried floor rocks stay below the entire route footprint without chang
   assert.throws(() => createMountainFloorSeal(models, null, [], null, null), TypeError);
   const code = readFileSync(new URL('../src/cave/cave-link.js', import.meta.url), 'utf8'), start = code.indexOf('const floorRock = createMountainFloorSeal'), end = code.indexOf("this.phase = 'upload-mountain'", start);
   assert.ok(start > 0 && end > start); assert.doesNotMatch(code.slice(start, end), /dressingIndex|floor\.cells|colliders/);
+});
+
+test('the roof rock is one reused scan near its size, set into the roof and high above the floor', () => {
+  const roof = createMountainRoofRock(models, link.mouths[1], link.route, () => 8, material);
+  assert.equal(roof.children.length, 1); roof.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(roof);
+  assert.ok(Math.abs(box.max.y - 8.5) < 1e-6);
+  assert.ok(box.min.y > 4 && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) < 6);
+  assert.equal(createMountainRoofRock(models, link.mouths[1], link.route, () => Infinity, material).children.length, 0);
+  assert.throws(() => createMountainRoofRock(models, null, [], null, null), TypeError);
 });

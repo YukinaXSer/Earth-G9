@@ -18,7 +18,7 @@ import { createCaveVoid, excludeCaveVoid, measureCaveVoid, shadeCaveCrevices } f
 import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLowTextureFiltering } from './cave-low-tier.js';
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
-import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
+import { createMountainFloorSeal, createMountainRockCover, createMountainRoofRock } from './cave-rock-cover.js';
 import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
@@ -95,6 +95,12 @@ export class CaveLink {
       const floorRock = createMountainFloorSeal(host.habitat.models, this.mouths[1], this.route, (x, z) => this.floor.heightAt(x, z) ?? this.mountain.groundHeight(x, z), this.assets.material);
       await warmCaveAssets({ root: floorRock, textures: [] }, host.renderer, host.camera, host.scene);
       floorRock.visible = false; this.dressing.add(floorRock);
+      const roofPoints = [], roofPoint = new T.Vector3();
+      this.dressing.children[1].traverse(m => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) roofPoints.push(roofPoint.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).toArray()); } });
+      const roofHeight = (x, z) => { const floor = this.floor.heightAt(x, z) ?? this.mountain.groundHeight(x, z) ?? 0; let roof = Infinity; for (const [px, py, pz] of roofPoints) if (py > floor + 3 && Math.hypot(px - x, pz - z) < 1.5) roof = Math.min(roof, py); return roof; };
+      const roofRock = createMountainRoofRock(host.habitat.models, this.mouths[1], this.route, roofHeight, this.assets.material);
+      await warmCaveAssets({ root: roofRock, textures: [] }, host.renderer, host.camera, host.scene);
+      roofRock.visible = false; this.dressing.add(roofRock);
       this.phase = 'upload-mountain';
       const textures = new Set(Object.values(this.mountain.world.photographicGround.textures));
       this.mountain.group.traverse(m => { if (m.isMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) for (const value of Object.values(mat)) if (value?.isTexture) textures.add(value); });
