@@ -452,6 +452,12 @@ test('navigation rejects empty space and preserves host walking and sprint speed
   world.position.set(0, 0, 0); world.keys.add('ShiftLeft'); Rainforest.prototype.movePlayer.call(world, 1, 1, 0); assert.ok(Math.abs(world.position.z + 8) < 1e-10);
 });
 
+test('walking into a wall at an angle slides along it instead of sticking', () => {
+  const world = { position: new T.Vector3(), yaw: Math.PI / 4, keys: new Set(), canMove: (ax, az, x) => x === ax };
+  Rainforest.prototype.movePlayer.call(world, 1, 1, 0);
+  assert.equal(world.position.x, 0); assert.ok(Math.abs(world.position.z + 4.3 * Math.SQRT1_2) < 1e-9);
+});
+
 test('forest ground, water and mouth vegetation remain visible behind the bends with a 220 m far plane', () => {
   const scene = new T.Scene(), ground = new T.Group(), water = new T.Group(); scene.add(ground, water);
   const h = { scene, ground, water, lowDetail: false, rainy: false, rain: new T.Group(), camera: new T.PerspectiveCamera(), position: new T.Vector3(), habitat: { updateVisibility() {} } };

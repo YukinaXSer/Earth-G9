@@ -393,7 +393,11 @@ export class Rainforest {
     for (let step = 0; step < steps; step++) {
       const nx = this.position.x + (-Math.sin(this.yaw) * forward + Math.cos(this.yaw) * side) * speed / steps;
       const nz = this.position.z + (-Math.cos(this.yaw) * forward - Math.sin(this.yaw) * side) * speed / steps;
-      if (this.canMove(this.position.x, this.position.z, nx, nz)) { this.position.x = nx; this.position.z = nz; }
+      const { x, z } = this.position;
+      // Slide along whichever axis stays free when the straight step meets a wall.
+      if (this.canMove(x, z, nx, nz)) { this.position.x = nx; this.position.z = nz; }
+      else if (this.canMove(x, z, nx, z)) this.position.x = nx;
+      else if (this.canMove(x, z, x, nz)) this.position.z = nz;
     }
   }
 
