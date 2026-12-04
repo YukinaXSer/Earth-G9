@@ -45,7 +45,7 @@ test('map travel and return to entrance restore forest visibility without walkin
   }
 });
 
-test('saved linked positions retain coordinates and restore exactly only when support is ready', () => {
+test('saved linked positions retain coordinates and restore exactly only when support is ready', async () => {
   const { host, link } = fixture();
   const cave = link.route[100], mountain = new T.Vector3(...link.mouths[1].floorCenter).addScaledVector(new T.Vector3(...link.mouths[1].outward), 4);
   for (const [point, region] of [[link.route[10], 'cave'], [cave, 'cave'], [link.route.at(-1), 'cave'], [mountain.toArray(), 'mountain']]) {
@@ -67,6 +67,7 @@ test('saved linked positions retain coordinates and restore exactly only when su
     const pending = { view, x: host.position.x, z: host.position.z };
     assert.equal(resumeCaveView(host, pending), false);
     link.ready = true;
+    if (region === 'mountain') { assert.equal(resumeCaveView(host, pending), false, 'Mountain terrain around the save streams in first'); await pending.terrain; }
     assert.equal(resumeCaveView(host, pending), true);
     assert.deepEqual([host.position.x, host.position.z], [original.x, original.z]);
     host.position.set(pending.x + 5, 0, pending.z);
@@ -78,6 +79,31 @@ test('saved linked positions retain coordinates and restore exactly only when su
     link.canMove = () => false;
     restoreCaveView(host, view);
     assert.deepEqual([host.position.x, host.position.z], [CAVE_FOREST_MOUTH.x, CAVE_FOREST_MOUTH.z]);
+  }
+});
+
+test('a mountain save beyond the first terrain window restores in place once its terrain streams in', async () => {
+  const { host, link } = fixture(), mouth = link.mouths[1];
+  const far = new T.Vector3(...mouth.floorCenter).addScaledVector(new T.Vector3(...mouth.outward), 600);
+  const view = { x: far.x, z: far.z, yaw: .4, pitch: 0 }, focused = [];
+  let loaded = false;
+  host.worldLink = link; link.ready = true;
+  link.regionAt = () => loaded ? 'mountain' : 'forest'; link.canMove = () => loaded;
+  link.mountain.focus = (x, z) => { focused.push([x, z]); return Promise.resolve().then(() => { loaded = view.loadable; }); };
+  for (const loadable of [true, false]) {
+    view.loadable = loadable; loaded = false; focused.length = 0;
+    assert.equal(restoreCaveView(host, view), 'pending');
+    assert.deepEqual([host.position.x, host.position.z], [CAVE_FOREST_MOUTH.x, CAVE_FOREST_MOUTH.z]);
+    const pending = { view, x: host.position.x, z: host.position.z };
+    assert.equal(resumeCaveView(host, pending), false);
+    assert.deepEqual(focused[0], [view.x, view.z]);
+    await pending.terrain;
+    assert.equal(resumeCaveView(host, pending), true);
+    if (loadable) assert.deepEqual([host.position.x, host.position.z], [view.x, view.z]);
+    else {
+      assert.deepEqual([host.position.x, host.position.z], [CAVE_FOREST_MOUTH.x, CAVE_FOREST_MOUTH.z]);
+      assert.deepEqual(focused.at(-1), [mouth.floorCenter[0], mouth.floorCenter[2]], 'Giving up streams the mountain entrance back in');
+    }
   }
 });
 

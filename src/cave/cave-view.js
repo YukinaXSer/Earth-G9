@@ -23,14 +23,21 @@ export function restoreCaveView(host, view) {
   host.position.set(position.x, 0, position.z); host.yaw = view.yaw; host.pitch = view.pitch;
   if (!linked) host.recoverPosition();
   link?.update(0, { teleported: true });
-  return fallback && !link?.ready ? 'pending' : true;
+  return fallback && (!link?.ready || !insideForest && !insideCave) ? 'pending' : true;
 }
 
-// A cave or mountain save restored before the cave streams in waits at the forest mouth; once support is ready it is restored, unless the player has walked off.
+// A cave or mountain save restored before its ground streams in waits at the forest mouth: once the cave is ready, and for a mountain save once the terrain around it has loaded, it is restored, unless the player has walked off.
 export function resumeCaveView(host, pending) {
-  const link = host.worldLink;
+  const link = host.worldLink, view = pending?.view;
   if (!pending || link?.state === 'failed') return true;
   if (!link?.ready) return false;
-  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) < 3) restoreCaveView(host, pending.view);
+  if (Math.hypot(host.position.x - pending.x, host.position.z - pending.z) >= 3) return true;
+  const mountainSide = !(view.x >= BOUNDS.minX && view.x <= BOUNDS.maxX && view.z >= BOUNDS.minZ && view.z <= BOUNDS.maxZ) && !(bounds.containsPoint(new Vector3(view.x, 0, view.z)) && mouths.every(mouth => mouthDistance(view, mouth) <= .03));
+  if (mountainSide && !pending.terrain) {
+    pending.terrain = Promise.resolve(link.mountain?.focus?.(view.x, view.z)).catch(() => {}).then(() => { pending.terrainReady = true; });
+    return false;
+  }
+  if (mountainSide && !pending.terrainReady) return false;
+  if (restoreCaveView(host, view) === 'pending' && mountainSide) link.mountain?.focus?.(...[0, 2].map(i => link.mouths[1].floorCenter[i]))?.catch?.(() => {});
   return true;
 }

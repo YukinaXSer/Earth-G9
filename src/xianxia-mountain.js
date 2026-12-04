@@ -57,6 +57,12 @@ export class XianxiaMountain {
     if(height==null)return null;
     return this.to.setY(height).applyMatrix4(this.group.matrixWorld).y;
   }
+  // Streams the terrain around a world position, e.g. a save far from the entrance.
+  focus(x,z){
+    if(!this.world.updateMountain)return Promise.resolve();
+    this.frame();this.to.set(x,this.origin.y,z).applyMatrix4(this.inverse);
+    return this.world.updateMountain(this.to.x,this.to.z);
+  }
   canMove(fromX,fromZ,toX,toZ){
     if(!this.world.floorIndex)return false;
     this.frame();
