@@ -21,6 +21,7 @@ import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
 import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
 import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
+import { hillHeight } from './cave-hill.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
 const insideForest = (x, z) => x >= BOUNDS.minX && x <= BOUNDS.maxX && z >= BOUNDS.minZ && z <= BOUNDS.maxZ;
@@ -275,8 +276,13 @@ export class CaveLink {
       this.floor.cells.get(key).push(...floors);
     }
     this.preparedTerrain = this.host.ground.geometry.clone();
+    if (!this.bodyRays && this.floor?.cells) {
+      this.bodyRaysLoading ??= CaveRayIndex.createAsync([this.floor], this.frame);
+      this.bodyRays = await this.bodyRaysLoading;
+    }
+    this.raiseHill(this.preparedTerrain);
     this.openTerrain(this.preparedTerrain);
-    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, this.frame);
+    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, this.frame, (x, z) => this.plantingGround(x, z));
     this.dressing.add(this.forestDressing);
     await warmCaveAssets({ root: this.dressing, textures: [] }, this.host.renderer, this.host.camera, this.host.scene);
   }
@@ -289,6 +295,24 @@ export class CaveLink {
       light.target.position.fromArray(m.floorCenter).addScaledVector(new T.Vector3(...m.outward), -8); light.target.position.y += 1;
       return light;
     });
+  }
+  forestGround(x, z) { return groundHeight(x, z) + hillHeight(x, z, this.mouths[0]); }
+  raiseHill(g) {
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + hillHeight(p.getX(i), p.getZ(i), this.mouths[0]));
+    p.needsUpdate = true; g.computeVertexNormals();
+  }
+  // Hill ground over the cave stays when it clears the cave roof.
+  clearsCave(point) {
+    if (!this.bodyRays || point.y < 3) return false;
+    return this.bodyRays.cast(point, new T.Vector3(0, 1, 0), 40) === Infinity && this.bodyRays.cast(point, new T.Vector3(0, -1, 0), point.y + 3) > 1.2;
+  }
+  overCave(p, ids) { return ids.every(k => this.clearsCave(new T.Vector3(p.getX(k), p.getY(k), p.getZ(k)))); }
+  // Hill ground for planting: none where openTerrain cut the corridor over the cave.
+  plantingGround(x, z) {
+    const y = this.forestGround(x, z);
+    const cut = mouthDistance({ x, z }, this.mouths[0]) < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4 && nearestRoute(x, z, this.route).distance < TERRAIN_CUT;
+    return cut && !this.clearsCave(new T.Vector3(x, y, z)) ? null : y;
   }
   openTerrain(g = this.host.ground.geometry) {
     const p = g.getAttribute('position'), index = g.index, keep = [], tuck = [];
@@ -308,7 +332,7 @@ export class CaveLink {
       }
       if (x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z) {
         const near = nearestRoute(x, z, this.route);
-        if (near.distance < TERRAIN_CUT && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4) continue;
+        if (near.distance < TERRAIN_CUT && inside < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4 && !this.overCave(p, ids)) continue;
       }
       keep.push(...ids);
     }
@@ -380,17 +404,19 @@ export class CaveLink {
         if (support != null) return support;
       }
       if (height != null) return height;
-      if (mouthDistance({ x, z }, this.mouths[0]) > -.08) return groundHeight(x, z);
+      if (mouthDistance({ x, z }, this.mouths[0]) > -.08) return this.forestGround(x, z);
       if (mouthDistance({ x, z }, this.mouths[1]) > -.08) return this.mountain.groundHeight(x, z);
       return null;
     }
     if (region === 'mountain') return this.mountain.groundHeight(x, z);
-    return groundHeight(x, z);
+    return this.caveAttached ? this.forestGround(x, z) : groundHeight(x, z);
   }
   canMove(ax, az, x, z) {
     const entrance = this.mouths[0].floorCenter;
     if (!this.caveAttached && Math.hypot(x - entrance[0], z - entrance[2]) < 120 && Math.hypot(x - entrance[0], z - entrance[2]) < Math.hypot(ax - entrance[0], az - entrance[2])) return false;
     const next = this.regionAt(x, z), previous = this.regionAt(ax, az);
+    // The hillside over the cave is too steep to climb.
+    if (this.caveAttached && next === 'forest' && hillHeight(x, z, this.mouths[0]) > Math.max(1.2, hillHeight(ax, az, this.mouths[0]))) return false;
     const nearDressing = this.dressingIndex && [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].some(([dx, dz]) => this.dressingIndex.triangles(x + dx, z + dz).length);
     if (this.caveAttached && nearDressing && !this.dressingIndex.canMove(ax, az, x, z, .4, (x, z) => this.groundHeight(x, z))) return false;
     if (next === 'forest') return insideForest(x, z) && isWalkableGround(x, z) ? null : false;
