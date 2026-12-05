@@ -15,7 +15,7 @@ import { holdMountainBackdrop } from './cave-mountain-backdrop.js';
 import { CaveRayIndex } from './cave-rays.js';
 import { createNativeCaveFloorPatch } from './cave-native-floor.js';
 import { warmMountainHorizon } from './cave-horizon.js';
-import { createCaveVoid, excludeCaveVoid, measureCaveVoid, shadeCaveCrevices } from './cave-far-terrain.js';
+import { createCaveVoid, excludeCaveVoid, keepMountainCountry, measureCaveVoid, shadeCaveCrevices } from './cave-far-terrain.js';
 import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLowTextureFiltering } from './cave-low-tier.js';
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
@@ -154,6 +154,7 @@ export class CaveLink {
     if (this.host.lowDetail) useLowMountainMaterials(root, textures);
     this.nativeFloorPatch?.apply(root);
     this.caveVoid ??= createCaveVoid();
+    keepMountainCountry(this.caveVoid, this.mouths[1], BOUNDS.minZ);
     root.traverse(mesh => {
       if (mesh.isMesh && mesh.name === 'native-mountain') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => shadeCaveCrevices(m, this.caveVoid)) : shadeCaveCrevices(mesh.material, this.caveVoid);
       if (mesh.isMesh && mesh.name === 'native-mountain-far') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => excludeCaveVoid(m, this.caveVoid)) : excludeCaveVoid(mesh.material, this.caveVoid);
