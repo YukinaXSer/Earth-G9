@@ -20,3 +20,14 @@ test('the hill rises over the cave behind the mouth rock and fades out', () => {
   assert.equal(hillHeight(...at(HILL.crest + 4, HILL.halfWidth + HILL.shoulder + 1), mouth), 0);
   assert.ok(hillHeight(...at(HILL.crest + 4, HILL.halfWidth + 6), mouth) < crest);
 });
+
+test('the forest ground follows the hill and the player cannot climb onto it', async () => {
+  const { CaveLink } = await import('../src/cave/cave-link.js');
+  const { groundHeight } = await import('../src/data.js');
+  const link = Object.assign(Object.create(CaveLink.prototype), { caveAttached: true, mouths: [mouth, { floorCenter: [72, 0, -346], outward: [-0.96, 0, -0.28] }], regionAt: () => 'forest' });
+  const [x, z] = at(HILL.crest + 4, HILL.halfWidth + 4), [fx, fz] = at(HILL.crest + 4, HILL.halfWidth + 30);
+  assert.ok(link.forestGround(x, z) - groundHeight(x, z) > 5);
+  const [ax, az] = at(HILL.crest + 4, HILL.halfWidth + HILL.shoulder - 1), [bx, bz] = at(HILL.crest + 4, HILL.halfWidth + 6);
+  assert.equal(link.canMove(ax, az, bx, bz), false);
+  assert.equal(link.forestGround(fx, fz), groundHeight(fx, fz));
+});
