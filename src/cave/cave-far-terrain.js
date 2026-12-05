@@ -1,4 +1,4 @@
-import { Material, Vector3, Vector4 } from 'three';
+import { Material, Vector2, Vector3, Vector4 } from 'three';
 
 const SAMPLES = 24, up = new Vector3(0, 1, 0);
 
@@ -12,6 +12,8 @@ export function createCaveVoid() {
     caveVoidInside: { value: 0 },
     caveVoidKeep: { value: new Vector4() },
     caveVoidKeepZ: { value: Infinity },
+    caveVoidSight: { value: new Vector4() },
+    caveVoidSightSize: { value: new Vector2(Infinity, Infinity) },
   };
 }
 
@@ -19,6 +21,12 @@ export function createCaveVoid() {
 export function keepMountainCountry(uniforms, mouth, forestMinZ) {
   uniforms.caveVoidKeep.value.set(mouth.floorCenter[0], mouth.floorCenter[2], mouth.outward[0], mouth.outward[2]);
   uniforms.caveVoidKeepZ.value = forestMinZ;
+}
+
+// From the rainforest the mountain country is seen only through the forest mouth.
+export function seeMountainThrough(uniforms, mouth, halfWidth = SIGHT_HALF_WIDTH, height = SIGHT_HEIGHT) {
+  uniforms.caveVoidSight.value.set(mouth.floorCenter[0], mouth.floorCenter[2], mouth.outward[0], mouth.outward[2]);
+  uniforms.caveVoidSightSize.value.set(halfWidth, mouth.floorCenter[1] + height);
 }
 
 export function measureCaveVoid(uniforms, { route, length, pointAt, floorAt, cast, margin = 4 }) {
@@ -45,6 +53,7 @@ export function measureCaveVoid(uniforms, { route, length, pointAt, floorAt, cas
 
 export const CREVICE_MARGIN = 16;
 export const MOUTH_KEEP_RADIUS = 40;
+export const SIGHT_HALF_WIDTH = 5, SIGHT_HEIGHT = 6;
 
 const CORRIDOR = `vec4 a = caveVoidRoute[i], b = caveVoidRoute[i + 1], sa = caveVoidSides[i], sb = caveVoidSides[i + 1];
           vec2 ab = b.xy - a.xy, ap = vCaveVoidWorld.xz - a.xy;
@@ -105,11 +114,17 @@ export function excludeCaveVoid(material, uniforms) {
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer); Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = worldVarying(shader.vertexShader);
-    shader.fragmentShader = `varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidRoute[${SAMPLES}];\nuniform vec4 caveVoidSides[${SAMPLES}];\nuniform vec4 caveVoidBounds;\nuniform int caveVoidCount;\nuniform float caveVoidInside;\nuniform vec4 caveVoidKeep;\nuniform float caveVoidKeepZ;\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    shader.fragmentShader = `varying vec3 vCaveVoidWorld;\nuniform vec4 caveVoidRoute[${SAMPLES}];\nuniform vec4 caveVoidSides[${SAMPLES}];\nuniform vec4 caveVoidBounds;\nuniform int caveVoidCount;\nuniform float caveVoidInside;\nuniform vec4 caveVoidKeep;\nuniform float caveVoidKeepZ;\nuniform vec4 caveVoidSight;\nuniform vec2 caveVoidSightSize;\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (caveVoidInside > .5) {
         vec2 caveKeepOffset = vCaveVoidWorld.xz - caveVoidKeep.xy;
         // The far tiles repeat in every direction and would otherwise rise through the rainforest floor.
         if ((dot(caveKeepOffset, caveVoidKeep.zw) < 0. || vCaveVoidWorld.z > caveVoidKeepZ) && length(caveKeepOffset) > ${MOUTH_KEEP_RADIUS}.) discard;
+      }
+      if (caveVoidInside > 1.5) {
+        float caveEyeSide = dot(cameraPosition.xz - caveVoidSight.xy, caveVoidSight.zw), caveFarSide = dot(vCaveVoidWorld.xz - caveVoidSight.xy, caveVoidSight.zw);
+        if (caveEyeSide <= 0. || caveFarSide >= 0.) discard;
+        vec3 caveSightHit = mix(cameraPosition, vCaveVoidWorld, caveEyeSide / (caveEyeSide - caveFarSide));
+        if (abs(dot(caveSightHit.xz - caveVoidSight.xy, vec2(-caveVoidSight.w, caveVoidSight.z))) > caveVoidSightSize.x || caveSightHit.y > caveVoidSightSize.y) discard;
       }
       float caveVoidMargin = caveVoidInside > .5 ? 25. : 1.;
       if (all(greaterThan(vCaveVoidWorld.xz, caveVoidBounds.xy - caveVoidMargin)) && all(lessThan(vCaveVoidWorld.xz, caveVoidBounds.zw + caveVoidMargin))) for (int i = 0; i < ${SAMPLES - 1}; i++) {

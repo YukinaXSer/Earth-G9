@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { createCaveVoid, excludeCaveVoid, keepMountainCountry, measureCaveVoid, MOUTH_KEEP_RADIUS, shadeCaveCrevices } from '../src/cave/cave-far-terrain.js';
+import { createCaveVoid, excludeCaveVoid, keepMountainCountry, measureCaveVoid, MOUTH_KEEP_RADIUS, seeMountainThrough, shadeCaveCrevices } from '../src/cave/cave-far-terrain.js';
 
 const route = [[0, 0, 0], [0, 0, -50]].map(p => new T.Vector3(...p));
 const pointAt = (points, along) => points[0].clone().lerp(points[1], along / 50);
@@ -31,7 +31,7 @@ test('far mountain terrain is cut only inside the cave hollow and keeps its own 
     assert.equal(original, 1);
     assert.equal(shader.uniforms.caveVoidRoute, uniforms.caveVoidRoute);
     assert.match(shader.vertexShader, /batchingMatrix \* caveVoidWorld/);
-    assert.equal(shader.fragmentShader.match(/discard;/g).length, 3);
+    assert.equal(shader.fragmentShader.match(/discard;/g).length, 5);
     assert.equal(shader.uniforms.caveVoidKeep, uniforms.caveVoidKeep);
     assert.equal(material.customProgramCacheKey(), key + '-cave-void');
   }
@@ -64,4 +64,16 @@ test('from the rainforest and the cave, far mountain terrain is kept only beyond
   assert.equal(kept(-150, -250), false, 'rainforest west edge');
   assert.equal(kept(40, -360), true, 'just outside the mountain mouth');
   assert.equal(kept(-100, -500), true, 'mountain country');
+});
+
+test('from the rainforest, far mountain terrain shows only through the forest mouth opening', () => {
+  const uniforms = createCaveVoid();
+  seeMountainThrough(uniforms, { floorCenter: [72, 0, -250], outward: [-.51, 0, .86] });
+  assert.deepEqual(uniforms.caveVoidSight.value.toArray(), [72, -250, -.51, .86]);
+  assert.deepEqual(uniforms.caveVoidSightSize.value.toArray(), [5, 6]);
+  const material = new T.MeshStandardMaterial(); excludeCaveVoid(material, uniforms);
+  const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader, fragmentShader: T.ShaderLib.standard.fragmentShader };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.caveVoidSight, uniforms.caveVoidSight);
+  assert.match(shader.fragmentShader, /caveVoidInside > 1\.5\) \{[^}]*cameraPosition/);
 });

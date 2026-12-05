@@ -15,7 +15,7 @@ import { holdMountainBackdrop } from './cave-mountain-backdrop.js';
 import { CaveRayIndex } from './cave-rays.js';
 import { createNativeCaveFloorPatch } from './cave-native-floor.js';
 import { warmMountainHorizon } from './cave-horizon.js';
-import { createCaveVoid, excludeCaveVoid, keepMountainCountry, measureCaveVoid, shadeCaveCrevices } from './cave-far-terrain.js';
+import { createCaveVoid, excludeCaveVoid, keepMountainCountry, measureCaveVoid, seeMountainThrough, shadeCaveCrevices } from './cave-far-terrain.js';
 import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLowTextureFiltering } from './cave-low-tier.js';
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
@@ -155,6 +155,7 @@ export class CaveLink {
     this.nativeFloorPatch?.apply(root);
     this.caveVoid ??= createCaveVoid();
     keepMountainCountry(this.caveVoid, this.mouths[1], BOUNDS.minZ);
+    seeMountainThrough(this.caveVoid, this.mouths[0]);
     root.traverse(mesh => {
       if (mesh.isMesh && mesh.name === 'native-mountain') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => shadeCaveCrevices(m, this.caveVoid)) : shadeCaveCrevices(mesh.material, this.caveVoid);
       if (mesh.isMesh && mesh.name === 'native-mountain-far') mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => excludeCaveVoid(m, this.caveVoid)) : excludeCaveVoid(mesh.material, this.caveVoid);
@@ -408,7 +409,7 @@ export class CaveLink {
       this.caveVoidMeasured = measureCaveVoid(this.caveVoid, { route: this.route, length: this.length, pointAt: routePointAt, floorAt: (x, z) => this.floor.heightAt(x, z), cast: (o, d, m) => this.bodyRays.cast(o, d, m) }) > 0;
     if (this.host.lowDetail && this.ready) this.prepareMountainMaterials(this.mountain.group);
     const near = this.locate(this.host.position.x, this.host.position.z), t = near.region === 'mountain' ? 1 : near.region === 'forest' ? 0 : near.along / this.length;
-    if (this.caveVoid) this.caveVoid.caveVoidInside.value = near.region === 'mountain' ? 0 : 1;
+    if (this.caveVoid) this.caveVoid.caveVoidInside.value = near.region === 'mountain' ? 0 : near.region === 'cave' ? 1 : 2;
     this.region = near.region === 'mountain' ? '青岚境' : near.region === 'cave' ? '山腹石径' : null;
     this.world = t < .5 ? '原生雨林' : '青岚境';
     const depth = Math.sin(Math.PI * T.MathUtils.smoothstep(t, 0, 1));
