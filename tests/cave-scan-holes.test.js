@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { fillScanHoles, smoothScanBorder } from '../src/cave/cave-scan-holes.js';
+import { cutScanFaces, fillScanHoles, smoothScanBorder } from '../src/cave/cave-scan-holes.js';
 
 const openEdges = geometry => {
   const counts = new Map(), p = geometry.attributes.position, key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 500)).join(',');
@@ -43,4 +43,12 @@ test('a saw-toothed scan border is relaxed only inside the chosen region', () =>
   assert.ok(smoothScanBorder(plane, new T.Matrix4(), q => Math.abs(q.x) < 1.2) > 0);
   assert.ok(tooth() < before * .5);
   assert.deepEqual([...Array(p.count).keys()].filter(i => p.getX(i) < -1.6).map(i => [p.getX(i), p.getY(i)]), far);
+});
+
+test('scan faces past a cut line are removed and the rest kept', () => {
+  const sheet = new T.PlaneGeometry(4, 4, 4, 4);
+  const removed = cutScanFaces(sheet, new T.Matrix4().makeTranslation(10, 0, 0), (a, b, c) => (a.x + b.x + c.x) / 3 > 11);
+  assert.equal(removed, 8);
+  assert.equal(sheet.index.count / 3, 24);
+  assert.equal(cutScanFaces(sheet, new T.Matrix4(), () => false), 0);
 });

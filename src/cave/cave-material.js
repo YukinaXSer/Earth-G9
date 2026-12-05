@@ -203,6 +203,8 @@ export function createCaveMaterial(sets, { repeatMetres = CAVE_REPEAT_METRES, no
         // Seen from outside, the hollow dims with depth so the mouth reads as a way in, yet its rock stays visible rather than a black cut-out.
         caveReach = mix(mix(0.35, 1.0, exp(-max(0.0, caveDepth - 1.0) / 4.0)), caveReach, smoothstep(0.0, 3.0, caveViewerDepth));
         caveInteriorLight *= mix(caveReach, 1.0, smoothstep(8.0, 30.0, caveViewerDepth));
+        // Seen from inside, the back of the forest mouth scan is the hidden inner face of its lip, which the sky cannot reach, so it reads dark against the opening.
+        caveInteriorLight *= gl_FrontFacing || vCaveRoute > 0.5 ? 1.0 : mix(1.0, 0.4, vCaveWallOnly * step(0.5, caveViewerDepth));
         outgoingLight *= mix(caveInteriorLight, 1.0, caveExterior);
         // Past the mouth the rock is lit by light bounced off rock, not by the open sky, so the sky's tint fades out.
         vec3 caveLightColour = outgoingLight / max(diffuseColor.rgb, vec3(0.02));

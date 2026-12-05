@@ -99,3 +99,20 @@ export function smoothScanBorder(geometry, matrix, inside, iterations = 6) {
   position.needsUpdate = true; geometry.computeBoundingSphere(); geometry.computeBoundingBox();
   return moving.length;
 }
+
+// Removes the scan triangles `cut(a, b, c)` selects, given their world-space corners.
+export function cutScanFaces(geometry, matrix, cut) {
+  const index = geometry.index, position = geometry.attributes.position;
+  if (!index || !position) return 0;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), keep = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const ia = index.getX(i), ib = index.getX(i + 1), ic = index.getX(i + 2);
+    a.fromBufferAttribute(position, ia).applyMatrix4(matrix);
+    b.fromBufferAttribute(position, ib).applyMatrix4(matrix);
+    c.fromBufferAttribute(position, ic).applyMatrix4(matrix);
+    if (!cut(a, b, c)) keep.push(ia, ib, ic);
+  }
+  const removed = (index.count - keep.length) / 3;
+  if (removed) geometry.setIndex(keep);
+  return removed;
+}
