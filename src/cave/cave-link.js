@@ -311,7 +311,7 @@ export class CaveLink {
   // Hill ground for planting: none where openTerrain cut the corridor over the cave.
   plantingGround(x, z) {
     const y = this.forestGround(x, z);
-    const cut = mouthDistance({ x, z }, this.mouths[0]) < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4 && nearestRoute(x, z, this.route).distance < TERRAIN_CUT + 2;
+    const cut = mouthDistance({ x, z }, this.mouths[0]) < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4 && nearestRoute(x, z, this.route).distance < TERRAIN_CUT;
     return cut && !this.clearsCave(new T.Vector3(x, y, z)) ? null : y;
   }
   openTerrain(g = this.host.ground.geometry) {
