@@ -20,7 +20,7 @@ import { prepareForestLOD, useCapturedForestLOD, useLowMountainMaterials, useLow
 import { enableCaveShadows } from './cave-shadows.js';
 import { clipForestSurface, createMouthForest, cullForestInCave } from './cave-forest.js';
 import { createMountainFloorSeal, createMountainRockCover } from './cave-rock-cover.js';
-import { fillScanHoles, smoothScanBorder } from './cave-scan-holes.js';
+import { fillScanHoles, smoothScanBorder, cutScanFaces } from './cave-scan-holes.js';
 import { hillHeight } from './cave-hill.js';
 import { createMountainHandoffFloor, floorHandoffHeight, routePointAt, useMountainFloorMaterial } from './cave-floor-handoff.js';
 
@@ -245,7 +245,13 @@ export class CaveLink {
     forest.traverse(mesh => {
       if (!mesh.isMesh) return;
       fillScanHoles(mesh.geometry, 3, mesh.matrixWorld);
+      // The scanned rock reaching out over the path past the mouth hangs unsupported, so it is broken off along an uneven line.
+      cutScanFaces(mesh.geometry, mesh.matrixWorld, (a, b, c) => {
+        const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+        return mouthDistance({ x, z }, this.mouths[0]) > 7 + 1.2 * Math.sin(y * 1.7 + x * .9) * Math.sin(z * 1.3 - y * .8);
+      });
       const mouth = new T.Vector3(...this.mouths[0].floorCenter);
+      smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => mouthDistance(point, this.mouths[0]) > 4.5);
       smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => point.distanceTo(mouth) < 7 && point.y > mouth.y + 1.2);
       mesh.material.dispose(); mesh.material = this.assets.material; mesh.receiveShadow = true; mesh.castShadow = true;
       mesh.geometry.setAttribute('caveWallOnly', new T.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count).fill(1), 1));
