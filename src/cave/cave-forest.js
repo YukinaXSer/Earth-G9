@@ -135,7 +135,8 @@ export async function createMouthForest(models, rock, mouth, route, yieldFrame =
     let floor = ground(position.x, position.z);
     ray.set(new Vector3(position.x, center.y + 80, position.z), down);
     const support = ray.intersectObject(rock, true).find(hit => hit.face.normal.y > .45);
-    if (support) floor = Math.max(floor, support.point.y);
+    if (support) floor = Math.max(floor ?? -Infinity, support.point.y);
+    if (floor == null) return;
     const overCave = floor > center.y + 4 && (support || floor - groundHeight(position.x, position.z) > 4);
     if (nearestRoute(position.x, position.z, route).distance < 4 && !(roof && overCave)) return;
     const template = variants[variantIndex % variants.length], clone = template.clone();

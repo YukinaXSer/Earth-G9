@@ -282,7 +282,7 @@ export class CaveLink {
     }
     this.raiseHill(this.preparedTerrain);
     this.openTerrain(this.preparedTerrain);
-    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, this.frame, (x, z) => this.forestGround(x, z));
+    this.forestDressing = await createMouthForest(this.host.habitat.models, forest, this.mouths[0], this.route, this.frame, (x, z) => this.plantingGround(x, z));
     this.dressing.add(this.forestDressing);
     await warmCaveAssets({ root: this.dressing, textures: [] }, this.host.renderer, this.host.camera, this.host.scene);
   }
@@ -303,14 +303,16 @@ export class CaveLink {
     p.needsUpdate = true; g.computeVertexNormals();
   }
   // Hill ground over the cave stays when it clears the cave roof.
-  overCave(p, ids) {
-    if (!this.bodyRays) return false;
-    const up = new T.Vector3(0, 1, 0), down = new T.Vector3(0, -1, 0), point = new T.Vector3();
-    return ids.every(k => {
-      point.set(p.getX(k), p.getY(k), p.getZ(k));
-      if (point.y < 3 || this.bodyRays.cast(point, up, 40) < Infinity) return false;
-      return this.bodyRays.cast(point, down, point.y + 3) > 1.2;
-    });
+  clearsCave(point) {
+    if (!this.bodyRays || point.y < 3) return false;
+    return this.bodyRays.cast(point, new T.Vector3(0, 1, 0), 40) === Infinity && this.bodyRays.cast(point, new T.Vector3(0, -1, 0), point.y + 3) > 1.2;
+  }
+  overCave(p, ids) { return ids.every(k => this.clearsCave(new T.Vector3(p.getX(k), p.getY(k), p.getZ(k)))); }
+  // Hill ground for planting: none where openTerrain cut the corridor over the cave.
+  plantingGround(x, z) {
+    const y = this.forestGround(x, z);
+    const cut = mouthDistance({ x, z }, this.mouths[0]) < 0 && mouthDistance({ x, z }, this.mouths[1]) < -.4 && nearestRoute(x, z, this.route).distance < TERRAIN_CUT + 2;
+    return cut && !this.clearsCave(new T.Vector3(x, y, z)) ? null : y;
   }
   openTerrain(g = this.host.ground.geometry) {
     const p = g.getAttribute('position'), index = g.index, keep = [], tuck = [];
