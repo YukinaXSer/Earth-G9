@@ -124,6 +124,7 @@ export class CaveLink {
     host.scene.add(this.mountain.group);
     this.mountain.group.visible = true; this.ready = true; this.state = 'ready';
     this.horizonLoading = warmMountainHorizon(this.mountain, horizon => warmCaveAssets({ root: horizon, textures: [horizon.material.map] }, host.renderer, host.camera, host.scene))
+      .then(horizon => (this.horizon = horizon))
       .catch(error => { this.horizonError = error; console.warn('Optional mountain horizon unavailable:', error); return null; });
   }
   attachCave() {
@@ -409,6 +410,8 @@ export class CaveLink {
       this.caveVoidMeasured = measureCaveVoid(this.caveVoid, { route: this.route, length: this.length, pointAt: routePointAt, floorAt: (x, z) => this.floor.heightAt(x, z), cast: (o, d, m) => this.bodyRays.cast(o, d, m) }) > 0;
     if (this.host.lowDetail && this.ready) this.prepareMountainMaterials(this.mountain.group);
     const near = this.locate(this.host.position.x, this.host.position.z), t = near.region === 'mountain' ? 1 : near.region === 'forest' ? 0 : near.along / this.length;
+    // The photographed mountain horizon follows the camera, so it belongs in the sky only on the mountain half of the walk.
+    if (this.horizon) this.horizon.visible = t >= .5;
     if (this.caveVoid) this.caveVoid.caveVoidInside.value = near.region === 'mountain' ? 0 : near.region === 'cave' ? 1 : 2;
     this.region = near.region === 'mountain' ? '青岚境' : near.region === 'cave' ? '山腹石径' : null;
     this.world = t < .5 ? '原生雨林' : '青岚境';
