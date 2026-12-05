@@ -250,6 +250,7 @@ export class CaveLink {
         const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
         return mouthDistance({ x, z }, this.mouths[0]) > 7 + 1.2 * Math.sin(y * 1.7 + x * .9) * Math.sin(z * 1.3 - y * .8);
       });
+      fillScanHoles(mesh.geometry, 6, mesh.matrixWorld);
       const mouth = new T.Vector3(...this.mouths[0].floorCenter);
       smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => mouthDistance(point, this.mouths[0]) > 4.5);
       smoothScanBorder(mesh.geometry, mesh.matrixWorld, point => point.distanceTo(mouth) < 7 && point.y > mouth.y + 1.2);
