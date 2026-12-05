@@ -120,7 +120,7 @@ export function clipForestSurface(geometry, route, mouths, bounds = BOUNDS) {
   geometry.setIndex(keep);
 }
 
-export async function createMouthForest(models, rock, mouth, route, yieldFrame = async () => {}) {
+export async function createMouthForest(models, rock, mouth, route, yieldFrame = async () => {}, ground = groundHeight) {
   const group = new Group(); group.name = 'Reused rainforest mouth vegetation';
   group.userData.colliders = [];
   const center = new Vector3(...mouth.floorCenter), forward = new Vector3(...mouth.outward), side = new Vector3(forward.z, 0, -forward.x);
@@ -132,11 +132,12 @@ export async function createMouthForest(models, rock, mouth, route, yieldFrame =
     if (!variants?.length) return;
     position.copy(center).addScaledVector(side, lateral).addScaledVector(forward, depth);
     if (position.x < BOUNDS.minX || position.x > BOUNDS.maxX || position.z < BOUNDS.minZ || position.z > BOUNDS.maxZ) return;
-    let floor = groundHeight(position.x, position.z);
+    let floor = ground(position.x, position.z);
     ray.set(new Vector3(position.x, center.y + 80, position.z), down);
     const support = ray.intersectObject(rock, true).find(hit => hit.face.normal.y > .45);
     if (support) floor = Math.max(floor, support.point.y);
-    if (nearestRoute(position.x, position.z, route).distance < 4 && !(roof && support && floor > center.y + 4)) return;
+    const overCave = floor > center.y + 4 && (support || floor - groundHeight(position.x, position.z) > 4);
+    if (nearestRoute(position.x, position.z, route).distance < 4 && !(roof && overCave)) return;
     const template = variants[variantIndex % variants.length], clone = template.clone();
     const scale = height / template.userData.height;
     clone.position.set(position.x, floor - .12, position.z); clone.rotation.y = placed * 2.399963229728653;
@@ -152,6 +153,15 @@ export async function createMouthForest(models, rock, mouth, route, yieldFrame =
     await place('fern', lateral, depth, .8 + (placed % 3) * .15, placed);
     await place('groundcover', lateral + 1, depth - 1.5, 1.2, placed);
     if (placed % 3 === 0) await place('rock', lateral - 1, depth + 1, .55, placed);
+  }
+  // The hillside over the cave is planted like the forest floor around it.
+  if (ground !== groundHeight) {
+    for (const lateral of [-13, 13]) await place('forest', lateral, -31, 20);
+    for (const depth of [-12, -18, -24, -30, -36]) for (const lateral of [-22, -14, -6, 2, 10, 18]) {
+      await place('fern', lateral, depth, .9 + (placed % 3) * .15, placed, true);
+      await place('groundcover', lateral + 2.5, depth - 2.5, 1.2, placed, true);
+      if (placed % 3 === 0) await place('rock', lateral - 1.5, depth + 1.5, .7, placed, true);
+    }
   }
   for (const depth of [-2, -5, -8]) for (const lateral of [-7, -4, 0, 4, 7]) {
     await place('fern', lateral, depth, .85, placed, true);
